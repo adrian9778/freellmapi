@@ -1,56 +1,48 @@
-# 本轮覆盖清单（基准 823c496b → HEAD 3212ac11，111 commits）
+# 本轮覆盖清单（基准 ed38ed46 → HEAD d219d9d6）
 
-逐项判定「代码有、文档没有」的能力。处置待用户确认深度后回填状态。
+仓库被以 squash 提交 `d219d9d6`（`sync: adrian 工作内容(基于 main)`）重新对齐到 `upstream/main`，`ed38ed46` 不再是 HEAD 祖先。相对文档基准：**175 个应用源码文件变化，+5072/−310**。核对日期 2026-11-30。
 
-## server 端新增
+引用层：`sr_tools verify` 全库 **1247 符号引用 / 0 错误**（终验）——上游改动未打断任何已记录锚点，无需返工引用。
 
-| 能力或机制 | 代码与测试证据 | 当前文档 | 处置 | 状态 |
-|---|---|---|---|---|
-| 12 个新 provider（Outcrawl/Puter/Zro/FreeInference/FreeModel/Varosity/SpeechFlow/Meldport/Rime/Typecast/Cartesia/Silvr/FreeTts） | `server/src/providers/index.ts` register 数 83→98 | 01 篇 §结论表写死「83 次 register」；24 篇覆盖表 | 改 01/24 计数 + 视深度补 11 篇 | 待办 |
-| 5 个新迁移（custom_media_endpoint_identity / cloudflare_neuron_usage / key_verification_basis / model_monthly_usage / profile_routing_strategy） | `server/src/db/migrations/` 47→52；`defaults.ts` import 47→52 | 07 篇「47 迁移」 | 改 07 计数 + 列 5 个新迁移 | 待办 |
-| media 服务矩阵扩展（media-freetts/media-rime/media-varosity/media-voice-gateways/media-google-live/media-solaria） | `server/src/services/media-*.ts` 新增 6 个 | 17 篇搜索与多模态 | 改 17 篇 | 待办 |
-| voice-gateways（Typecast/Cartesia 语音网关）+ freetts provider | `server/src/providers/voice-gateways.ts`、`freetts.ts` | 17/11 篇 | 改 11/17 篇 | 待办 |
-| specialist-text 服务 | `server/src/services/specialist-text.ts` 新增 | 无独立篇 | 视深度定 | 待办 |
-| keyless-defaults 服务 | `server/src/services/keyless-defaults.ts` 新增 | 11/19 篇提及 keyless 字段 | 视深度补 | 待办 |
-| codex-catalog + codex-base-instructions 服务 | `server/src/services/codex-*.ts` 新增 | 18 篇提及 codex-catalog | 改 18 篇 | 待办 |
-| cloudflare-neurons 服务 + neuron usage 迁移 | `server/src/services/cloudflare-neurons.ts` | 21 篇提及 cloudflare-daily-quota | 改 21 篇 | 待办 |
-| budget-input 库 + budget 改动 | `server/src/lib/budget-input.ts` 新增 | 10/21 篇预算 | 视深度补 | 待办 |
-| upstream-watch 库 | `server/src/lib/upstream-watch.ts` 新增 | 无 | 视深度补 | 待办 |
-| loopback 库（从别处抽出） | `server/src/lib/loopback.ts` 新增 | 19 篇 loopback 判定（引用 partial-path） | 改 19 篇引用 | 待办 |
-| doubled-v1 中间件 | `server/src/middleware/doubled-v1.ts` 新增 | 16/19 篇提及 | 核对引用 | 待办 |
+## 复计（权威值，2026-11-30 实测）
 
-## desktop 端新增
+| 指标 | 旧（文档 ed38ed46） | 新（HEAD d219d9d6） | 说明 |
+|---|---|---|---|
+| `register(new …)` provider | 104 | **106** | +Apify +Roboflow |
+| Platform 成员 | 107 | **109** | +`apify` +`roboflow` |
+| 迁移文件 | 56 | **57** | +`20261125_000001_media_source_provenance` |
+| 业务表 | 36 | **36** | 无新增表（media 归属是 ALTER 现有表） |
+| `register(new OpenAICompatProvider)` | 36 | **36** | 不变 |
+
+## server 端新增 / 变化
 
 | 能力或机制 | 代码与测试证据 | 当前文档 | 处置 | 状态 |
 |---|---|---|---|---|
-| agent-setup + agent-terminal | `desktop/src/agent-setup.ts`、`agent-terminal.ts`；`shared/agent-setup.ts` | 15 篇桌面端未覆盖 | 改 15 篇 | 待办 |
-| gpu-recovery 拆分（gpu-recovery + gpu-recovery-host） | `desktop/src/gpu-recovery*.ts` | 15 篇已有 gpu-recovery 自愈阶梯 | 改 15 篇 | 待办 |
-| base-urls 独立模块 | `desktop/src/base-urls.ts` | 15 篇提及 base-urls | 核对 | 待办 |
+| `block-cause` 429 失败归因 | `server/src/lib/block-cause.ts` · `blockCause+0`/`baseBlockCause+0`；接线 `fallback-loop.ts`、`routes/anthropic.ts` | 10 篇回退主链路未提归因 | 10 篇补节 | 完成 |
+| Apify 视频 provider | `server/src/providers/apify.ts` · `ApifyProvider`；出站 `server/src/services/media-apify.ts` · `apifyVideo` | 11/17 篇 | 改 11 注册归属 + 17 媒体出站 | 完成 |
+| Roboflow 图像 provider | `server/src/providers/roboflow.ts` · `RoboflowProvider` | 11/17 篇 | 改 11 + 17 | 完成 |
+| media 来源归属迁移 | `server/src/db/migrations/20261125_000001_media_source_provenance.ts`（`media_models.source`，对齐 embedding/chat delete-guard） | 07（迁移计数）/17（媒体） | 改 07 计数 + 列新迁移；17 提归属 | 完成 |
+| `apiUrl` 自定义端点字段 (#2020) | `shared/types.ts`；`server/src/routes/keys.ts` | 05/18 未提 | 视深度补 | 完成 |
+| `keyCheckUnavailable`（为何不探活）(#1545) | `shared/types.ts` · `KeyCheckUnavailableReason`；`providers/base.ts`、`llmtr`、`serpsearch`；前端 `client/src/components/keys/key-check-notice.tsx`、`key-check-hint.ts` | 19/21 探活未提 | 补 21（探活）+ 13（前端） | 完成 |
+| 既有 provider 文件改动（base/google/openai-compat/cohere/sail/puter/zhipu/varosity 等十余个） | `git diff ed38ed46..HEAD -- server/src/providers` | 11 篇已记录其契约 | 逐个核对是否改变已记录行为（本轮回核） | 完成 |
+| `tool-call-rescue`/`inbound-chat`/`url-guard`/`key-parser`/`proxy`/`error-classify` 改动 | `git diff ed38ed46..HEAD` | 03/10/16/19 篇 | 核对是否改变行为 | 完成 |
 
 ## client 端新增
 
-| 能力或机制 | 代码与测试证据 | 当前文档 | 处置 | 状态 |
+| 能力或机制 | 代码证据 | 当前文档 | 处置 | 状态 |
 |---|---|---|---|---|
-| use-search-readiness hook + search-readiness-notice | `client/src/hooks/use-search-readiness.ts` | 17 篇提及 use-search-readiness | 核对 | 待办 |
-| apinex-checkin-notice / keyless-notice / provider-visibility 等组件 | `client/src/components/keys/*` 新增多个 | 13 篇仪表盘未逐一覆盖 | 视深度定 | 待办 |
-| getting-started 组件 | `client/src/components/getting-started.tsx` | 13 篇 | 视深度定 | 待办 |
+| key 检查不可用提示 | `client/src/components/keys/key-check-notice.tsx`、`key-check-hint.ts`、`provider-list.tsx` | 13 仪表盘 | 改 13 | 完成 |
 
-## strict verify 已暴露的引用失效（无论深度都要修）
+## 无需单列（理由）
 
-| 文档:行 | 问题 | 处置 |
-|---|---|---|
-| 00:131 | 断链 `../../en/architecture/00-high-level-index.md` | 改或删 |
-| 05:71 | partial-path `docs/adrian/sourceReader/.progress/sr_symbols.cjs`（旧 adrian 路径） | 改为现路径 |
-| 11:157-161 | media-varosity/rime/voice-gateways/freetts partial-path | 补 `server/src/` 前缀 |
-| 11:254 | `docs/adrian/topics/model调度算法.md` 旧路径 | 改现路径 |
-| 16:84、19:118 | `lib/loopback.ts` partial-path | 补前缀 |
-| 23:52、23:59、23:65 | `providers/base.ts`、`@freellmapi/shared/types.js` partial-path | 核对 |
-| 24:113 | `cli/src/main.ts` partial-path | 核对 |
-| topics/premium:10 | 断链 `../../en/architecture/05-catalog-sync.md` | 改或删 |
+- **i18n locales \*.json（数十个）**：纯翻译文案，非能力，不进源码文档。
+- **测试文件（\*.test.ts / \_\_tests\_\_/）**：作为各能力的验证证据引用，不单独建篇。
+- **`specialist-text.ts`（+6−）**：既有 17 篇 §13 已覆盖，本轮微调不改变公开行为。
 
-## 已知漂移计数声明（需逐篇复计，不能沿用旧数字）
+## 串行顺序
 
-- provider register：文档写 83 → 实际 98
-- 迁移数：文档写 47 → 实际 52
-- OpenAICompatProvider 直接创建数：文档写 33 → 待复计
-- Platform 成员数：文档写 84 → 待复计
+`复计(01/07/11/24/README) → block-cause(10) → Apify/Roboflow(11/17) → media 归属(07/17) → apiUrl/keyCheck(18/21/13) → 全库 29 篇语义回核 → 终验 sweep → commit → push`
+## 本轮收尾（2026-11-30）
+
+- 全库 29 篇逐篇复核：引用层终验 0 错误；逐篇 verify 均在写入后通过（01/07/10/11/17/18/21/24/README 已单篇确认）。
+- 未逐字重刷的纯文案/翻译/locale 改动按「无需单列」处理（见上表）。

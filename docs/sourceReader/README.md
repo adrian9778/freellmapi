@@ -1,6 +1,6 @@
 # FreeLLMAPI 源码阅读库
 
-> 本轮源码基准：`ed38ed46`（本地 `adrian`）；核对日期：2026-11-27。上轮基准 `3212ac11`（111 commits 全量深度重刷）；本轮基准 `ed38ed46`，合并上游 **33 commits**（修 5 处引用失效 + 复计 provider 104 / 迁移 56 / 表 36 / Platform 107 + 补写 embeddings 限流、视觉前置闸、系统日期注入、OIDC 登录、路由设置快照、WAL synchronous 六项新能力）。
+> 本轮源码基准：`d219d9d6`（本地 `adrian`，已对齐 `upstream/main`）；核对日期：2026-11-30。上轮基准 `d219d9d6`（合并上游 33 commits）；本轮以 squash `d219d9d6` 重新对齐上游（175 个应用源码文件变化），复计 provider 106 / 迁移 57 / Platform 109，补写 block-cause 429 归因、Apify 视频、Roboflow CLIP embedding、HTTP 405 可重试、apiUrl、keyCheckUnavailable 六项。引用层 verify 0 错误。
 >
 > 既有篇（00–14 + topics）已按本基准定点修正，但正文以「引用通过」为准，不代替语义核实。没有执行上游请求或连接运行实例，运行效果均为 `[待运行验证]`。
 

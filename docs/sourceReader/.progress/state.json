@@ -1,9 +1,9 @@
 {
-  "baseline": "ed38ed46d78be648cb193b32ab893771bca453ad",
-  "baselineShort": "ed38ed46",
-  "prevBaseline": "3212ac11",
+  "baseline": "d219d9d682bf208c2d33bab57fe5d7cd95e1091f",
+  "baselineShort": "d219d9d6",
+  "prevBaseline": "ed38ed46",
   "branch": "adrian",
-  "reviewDate": "2026-11-27",
+  "reviewDate": "2026-11-30",
   "scope": [
     "docs/sourceReader",
     "docs/topics"

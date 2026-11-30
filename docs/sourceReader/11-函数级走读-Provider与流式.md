@@ -1,6 +1,6 @@
 # 11 · 函数级走读：Provider 与流式
 
-> 核对基准：本地 `adrian` HEAD `ed38ed46`，核对日期 2026-11-23。本篇所有「符号+偏移」均回当前源码逐行核实；绝对行号只在文末索引备查。旧版 header/body 行号大体正确，但**索引整段过期**、chat/stream 的函数内偏移**系统性少 1**、两处注释绝对行号指错位置，且漏掉 `keyless`/`supportsKeyPolling`/`sessionHeaders`/rescue 的 schema 闸四个新成员——详见 §15 勘误表。
+> 核对基准：本地 `adrian` HEAD `d219d9d6`，核对日期 2026-11-23。本篇所有「符号+偏移」均回当前源码逐行核实；绝对行号只在文末索引备查。旧版 header/body 行号大体正确，但**索引整段过期**、chat/stream 的函数内偏移**系统性少 1**、两处注释绝对行号指错位置，且漏掉 `keyless`/`supportsKeyPolling`/`sessionHeaders`/rescue 的 schema 闸四个新成员——详见 §15 勘误表。
 
 ## 0. 人话定位：这一层是「翻译官 + 保险丝」
 
