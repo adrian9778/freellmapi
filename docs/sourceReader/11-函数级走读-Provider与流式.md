@@ -147,7 +147,7 @@ protected async *readSseStream(res, opts?): AsyncGenerator<ChatCompletionChunk>
 
 ### 本轮新增 provider（基准 823c496b → 3212ac11）
 
-注册于 `server/src/providers/index.ts`，两轮合计 12 个新 provider 类/实例，把注册总数从 83 推到 106（其中 `823c496b → 1a64da55` 增 9 个到 94，`1a64da55 → 3212ac11` 再增 3 个到 98，`3212ac11 → ed38ed46` 再增 6 个到 104，`ed38ed46 → d219d9d6` 再增 2 个到 106：`ApifyProvider`（视频，见 [17](17-搜索与多模态.md)）、`RoboflowProvider`（图像）：`LlmKiwiProvider`、`NutrientProvider`、`TinyFishProvider`、`KeylessDecisionProvider('tanod')`、`KeylessDecisionProvider('classifierdev')`、另 1 处 `OpenAICompatProvider`）：
+注册于 `server/src/providers/index.ts`，两轮合计 12 个新 provider 类/实例，把注册总数从 83 推到 106（其中 `823c496b → 1a64da55` 增 9 个到 94，`1a64da55 → 3212ac11` 再增 3 个到 98，`3212ac11 → ed38ed46` 再增 6 个到 104，`ed38ed46 → d219d9d6` 再增 2 个到 106：`ApifyProvider`（视频专用，见 [17](17-搜索与多模态.md) §15）、`RoboflowProvider`（CLIP 文本 embedding，见 [17](17-搜索与多模态.md) §15））：`LlmKiwiProvider`、`NutrientProvider`、`TinyFishProvider`、`KeylessDecisionProvider('tanod')`、`KeylessDecisionProvider('classifierdev')`、另 1 处 `OpenAICompatProvider`）：
 
 | Provider | 文件 | 说明 |
 |---|---|---|
