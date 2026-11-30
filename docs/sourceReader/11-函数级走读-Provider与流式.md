@@ -140,14 +140,14 @@ protected async *readSseStream(res, opts?): AsyncGenerator<ChatCompletionChunk>
 |---|---|
 | `grep -rn 'this\.readSseStream(' server/src/providers/*.ts` | **5 处**：openai-compat.ts:563、cohere.ts:128、moondream.ts:115、cloudflare.ts:161、jamai.ts:100 |
 | `grep -rln 'super.streamChatCompletion' server/src/providers/*.ts \| wc -l` | **19 个文件**（经继承落到 openai-compat 那条） |
-| `grep -cE '^\s*register\(' server/src/providers/index.ts` | **104 个注册 provider**（2026-11-27 实测；上一版 94） |
+| `grep -cE '^\s*register\(' server/src/providers/index.ts` | **106 个注册 provider**（2026-11-30 实测；上一版 104） |
 | `grep -c 'new OpenAICompatProvider' server/src/providers/index.ts` | **37 次**（36 处注册 + 1 处 resolveProvider 现造 custom；上一版 35） |
 
-按「注册行 → 实际流式实现」对齐：**104 个注册里流最终进 `readSseFrames` 的占多数**（OpenAI 线格式直注 + `super` 继承 + 自调 `this.readSseStream`）；其余不进——GoogleProvider 自解析 Gemini 线格式、KeylessDecisionProvider 两处注册不提供 chat 流，其余是搜索类与自写流式解析的平台。google.ts 不进 `readSseFrames`，但复用 §3 的 `readWithStallTimeout`（google.ts:722-723）与 `firstByteBudgetMs`（google.ts:716）。
+按「注册行 → 实际流式实现」对齐：**106 个注册里流最终进 `readSseFrames` 的占多数**（OpenAI 线格式直注 + `super` 继承 + 自调 `this.readSseStream`）；其余不进——GoogleProvider 自解析 Gemini 线格式、KeylessDecisionProvider 两处注册不提供 chat 流，其余是搜索类与自写流式解析的平台。google.ts 不进 `readSseFrames`，但复用 §3 的 `readWithStallTimeout`（google.ts:722-723）与 `firstByteBudgetMs`（google.ts:716）。
 
 ### 本轮新增 provider（基准 823c496b → 3212ac11）
 
-注册于 `server/src/providers/index.ts`，两轮合计 12 个新 provider 类/实例，把注册总数从 83 推到 104（其中 `823c496b → 1a64da55` 增 9 个到 94，`1a64da55 → 3212ac11` 再增 3 个到 98，`3212ac11 → ed38ed46` 再增 6 个到 104：`LlmKiwiProvider`、`NutrientProvider`、`TinyFishProvider`、`KeylessDecisionProvider('tanod')`、`KeylessDecisionProvider('classifierdev')`、另 1 处 `OpenAICompatProvider`）：
+注册于 `server/src/providers/index.ts`，两轮合计 12 个新 provider 类/实例，把注册总数从 83 推到 106（其中 `823c496b → 1a64da55` 增 9 个到 94，`1a64da55 → 3212ac11` 再增 3 个到 98，`3212ac11 → ed38ed46` 再增 6 个到 104，`ed38ed46 → d219d9d6` 再增 2 个到 106：`ApifyProvider`（视频，见 [17](17-搜索与多模态.md)）、`RoboflowProvider`（图像）：`LlmKiwiProvider`、`NutrientProvider`、`TinyFishProvider`、`KeylessDecisionProvider('tanod')`、`KeylessDecisionProvider('classifierdev')`、另 1 处 `OpenAICompatProvider`）：
 
 | Provider | 文件 | 说明 |
 |---|---|---|
