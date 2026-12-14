@@ -1,6 +1,14 @@
 # 主题：model 调度算法——从客户端请求到答案返回
 
-> **源码基准**：本地分支 `adrian` @ `d219d9d6`（完整 `d219d9d682bf208c2d33bab57fe5d7cd95e1091f`，2026-11-23，动笔前工作区干净，本篇涉及的应用源码无未提交或未跟踪改动）。旧专题基准为 `823c496b`，其后历经 `3ede6106`（2026-11-17），至本轮共相隔 111 个提交。
+> **源码基准**：分支 `main` @ `dc8228cd`（v0.16.72）；核对日期：2026-12-14。旧专题基准为 `d219d9d6`（2026-11-23），再早为 `823c496b`、`3ede6106`（2026-11-17）。本轮只做基准对齐：全部符号锚点在 `dc8228cd` 树上重验（`verify --strict` 0 错误），记法不变；行为级差异见下「本轮对齐（dc8228cd）」。
+
+>
+> **本轮对齐（`d219d9d6` → `dc8228cd`，2026-12-14）**：核心选路行为不变，四处外围变化——
+> 1. **能力可空**（#2260）：目录同步来的 `supports_vision`/`supports_tools` 从恒 0/1 变为可 `null`（`resolveCatalogCapabilities` @ `server/src/lib/model-capabilities.ts`，按厂商文档逐平台补齐；显式 `false` 恒 `false`）。`router.ts` 的行类型（2256–2257）与取值（2348–2349 等）相应放宽为可空；**能力过滤对 `null` 按「未知、不据此排除」处理，不在选路处新增硬门槛**。
+> 2. **toolcall 决策模型跳过**（#2260）：跳过条件由「specialist + custom + 无 provider」扩为 `specialistTask(...) || isToolcallDecision(platform, modelId) || platform === 'custom' || !hasProvider(...)`（`server/src/services/catalog-sync.ts` · `applyCatalogInner` 内 674 行；判定式在 `server/src/lib/specialist-ids.ts` · `isToolcallDecision+0`：仅 `openrouter|kilo` 的 `scaledown/toolcall:free`）。影响：该模型不再作为普通可选模型入库参与选路。
+> 3. **行号漂移**：`routeRequest+0` 现 2450~2695（旧约 2400 附近）、`runFallbackLoopAttempts+0` 现 1747~2163；本篇记法是「符号 + 偏移」，不受影响。
+> 4. **`specialistIds` 平台化**：specialist 判定键从裸 `modelId` 变 `platform + ':' + modelId`（18 篇详述）；同名模型跨平台不再互相误判为 specialist。
+
 >
 > **本篇范围**：以 `POST /v1/chat/completions` 为主线，完整说明请求进入、模型与 Provider 的选择、Key 的选择、失败换路、答案返回和请求落账；再补充 `/v1/messages`、`/v1/responses` 与旧版 `/v1/completions` 的共用关系。Fusion 是多模型合成，另列边界，不把它误写成普通的单模型排序。
 >

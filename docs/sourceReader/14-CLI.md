@@ -1,6 +1,6 @@
-# 14 · CLI —— freellmapi 命令行：setup 配置生成、launch 子进程注入、doctor 体检、keys 密钥管理
+# 14 · CLI —— freellmapi 命令行：配置生成、子进程注入、体检、provider 密钥管理
 
-> **层级**：第四层 · 源码补齐（模块篇）。**基准**：`adrian`@`d219d9d6`，核对日期 2026-11-23。
+> **层级**：第四层 · 源码补齐（模块篇）。**基准**：分支 `main` · 提交 `dc8228cd`（v0.16.72）· 生成于 2026-12-14。
 > **定位记法**：`完整路径` · `Symbol+N`，`+0` 为符号声明起点，偏移 = 目标行 − 声明行；文末索引只给「符号 → 文件」。
 > **实测声明**：本篇全部为静态源码走读，**没有运行 CLI、没有向网关或上游发送任何请求**；涉及运行期行为处均为代码事实，不是实测结果。
 
@@ -8,27 +8,28 @@
 
 ## 0. 人话定位：网关的「装机工具箱」
 
-网关本体（server）跑起来之后，用户手里的 Claude Code、Codex、Cline 等客户端**默认并不知道它的存在**。CLI（`cli/` 工作区，npm 包 bin 名 `freellmapi`）就是解决「最后一公里」的工具箱，四组命令各管一件事：
+网关本体（server）跑起来之后，用户手里的 Claude Code、Codex、Cline 等客户端**默认并不知道它的存在**。CLI（`cli/` 工作区，npm 包 bin 名 `freellmapi`）就是解决「最后一公里」的工具箱，各命令各司其职：
 
 | 命令族 | 人话 | 动不动用户的配置文件 |
 |---|---|---|
-| `setup-<tool>`（21 个） | 「装修队」：把网关地址和 key **写进**各客户端自己的配置文件 | 动，但先备份、原子写、可 `--dry-run` 预览 |
+| `setup-*`（23 个） | 「装修队」：把网关地址和 key **写进**各客户端自己的配置文件 | 动，先备份、文件级替换、可 `--dry-run` 预览 |
 | `launch` / `launch-codex` | 「临时工」：**不改任何文件**，把凭证注入子进程环境变量，用完即走 | 不动 |
 | `doctor [tool…]` | 「验收员」：检查某客户端的请求**到底**发没发到这个网关 | 不动（只读配置 + 探测 `/livez`） |
+| `list` | 「注册表查询」：打印支持的编码代理列表（id/protocol/baseUrlSupport），不是模型列表 | 不动 |
 | `keys add/list/remove/test` | 「库房管理员」：经仪表盘 API 管理 provider 密钥 | 不动本地文件，写远端数据库 |
 
 ```mermaid
 flowchart TD
     U[用户终端] --> M["cli/src/index.ts · main"]
     M --> P["parseArgs 通用参数解析"]
-    P -->|setup-*| S["setup → tools.ts 生成器 → config-files.ts 合并落盘"]
-    P -->|launch / launch-codex| L["catalogs 双 roster → claudeLaunchEnv / codexArgs → runChild"]
-    P -->|doctor| D["doctor.ts · diagnose → probeGateway /livez"]
-    P -->|keys| K["keys.ts · runKeys → 仪表盘 /api/keys*"]
-    P -->|list| T["tools.ts · tools 注册表打印"]
+    P -->|setup-*| S["setup → GenerateContext → tools 样例 → applyGeneratedFiles 落盘"]
+    P -->|launch / launch-codex| L["catalogs 双 roster → resolvePinnedModel → claudeLaunchEnv / codexArgs → runChild 启子进程"]
+    P -->|doctor| D["diagnose → LAYER_RESOLVERS 层解析 → probeGateway /livez"]
+    P -->|keys| K["runKeys → request ~/.models /api/keys 等"]
+    P -->|list| T["tools 注册表打印：id\tprotocol\tbaseUrlSupport"]
     S --> G[(网关 /v1/models)]
     L --> G
-    K --> A[(网关 /api/keys、/api/models、/api/health/check)]
+    K --> A[(网关 /api/keys, /api/models)]
     D --> Z[(被检配置指向的 /livez)]
 ```
 
@@ -36,308 +37,393 @@ flowchart TD
 
 ---
 
-## 1. 入口与命令分发
+## 1. 结论速览表
 
-### 1.1 从 bin 到 main
-
-- `cli/package.json` 的 `bin.freellmapi` 指向 `cli/dist/index.js`（esbuild 构建产物，不入库；源码为 `cli/src/index.ts`）。
-- `cli/src/index.ts` · `isDirectExecution+3` 用 `fs.realpathSync` 比较 `process.argv[1]` 与模块自身路径，只有直接执行才跑 main——被 import 时不副作用启动。
-- `cli/src/index.ts` · `unsupportedNodeVersion+5`：Node 主版本 < 20 直接给人话报错。注释写明原因：`AbortSignal.timeout`（17.3）、全局 `fetch`（18）、`node:readline/promises`（17.4），而 npm 对 `engines` 默认只警告（#1283）。
-
-### 1.2 main：先互斥校验，后分发
-
-`cli/src/index.ts` · `main+0` 的顺序本身就是一组规则：
-
-| 步骤 | 锚点 | 规则 |
+| 命令 / 行为 | 结论（含锚点） | 命中章节 |
 |---|---|---|
-| 解析 | `main+1` | `parseArgs(argv)` 拆出 command 与 options |
-| help | `main+2~+5` | 无命令 / `help` / `--help` / `-h` → 打印帮助；`keys --help` 走 `keysHelp()` |
-| flag 互斥 | `main+6~+14` | `--token/--key/--id` **只有 keys 能用**；反过来 keys **不能用** `--api-key/--profile/--model` |
-| keys 分发 | `main+15` | `runKeys(options, () => promptForKey(true))` |
-| 多余位置参数 | `main+20~+22` | 除 doctor/keys 外一律拒绝——注释明说：放在 setup 分支之后检查会让 `setup-claude typo` 静默吞掉 stray word |
-| list | `main+23~+28` | 打印 `tools` 注册表的 id/protocol/baseUrlSupport |
-| setup-* | `main+29~+32` | 进 `setup()` |
-| doctor / launch / launch-codex | `main+33~+35` | 三个 launcher/体检入口 |
-| 未知命令 | `main+36` | 报错并附全文 help |
-
-### 1.3 parseArgs：一个通用解析器
-
-`cli/src/index.ts` · `parseArgs+0` 不认识具体命令，只认识 flag 语法：
-
-- `parseArgs+1~+8`：默认值——`url` 取 `FREELLMAPI_URL` 否则 `http://localhost:3001`；`apiKey` 取 `FREELLMAPI_API_KEY`；`token` 取 `FREELLMAPI_DASHBOARD_TOKEN`；`profile='default'`；`dryRun=false`。
-- `parseArgs+12~+14`：第一个非 `-` 开头的词当命令。
-- `parseArgs+16~+21`：其余位置词**收集不报错**（注释：让解析器保持通用，由 dispatcher 拒绝——见 §1.2）。
-- `parseArgs+27~+30`：支持 `--flag=value` 与 `--flag value` 两种形态。
-- `parseArgs+31~+53`：认识的 flag 共 8 个：`--url --api-key --profile --model --timeout --token --key --id`；缺值或值是下一个 flag 时报「requires a value」。
-- `parseArgs+46~+51`：`--id` 必须是正整数且 `Number.isSafeInteger`。
-- `parseArgs+55`：不认识的 flag 直接 `Unknown option`。
-- 两个小 validators：`validateProfile+0` 只允许字母数字点下划线连字符、禁 `.`/`..`（防路径穿越）；`parseTimeout+0` 拒绝 NaN/非正数——注释明说「拒绝而不是clamp」：`--timeout 5s` 静默变成默认值是这类命令最该免疫的 quiet no-op。
+| `list` 只打印工具注册表（23 个 setup 命令 + doctor/keys/launch/launch-codex），**不列出模型** | 没有 `list-models` 子命令（文案引用不存在的命令） | §1.1 |
+| `--context-window` 设计用于 Claude Code（setup-claude / launch）指定 `max` 或 token 数 | `cli/src/models.ts · parseContextWindow+0`（支持 200k/1m） | §2.4 |
+| `--` 之后的所有参数（如 `launch -- --sandbox workspace-write`）传给子进程 | `cli/src/index.ts` · `ownArgs+0` 拆分本 CLI 参数、`cli/src/index.ts` · `main+7~+8` 对非 launch 命令拒绝多余选项 | §1.1 |
+| provider key 共三路来源：`FREELLMAPI_PROVIDER_KEY` 环境、stdin（`cli/src/index.ts` · `readStdin+0`）、交互式 stdin（`cli/src/index.ts` · `promptForKey+7~+8` 懒加载 readline） | `cli/src/index.ts` · `promptForKey+7~+8` 按顺序使用 **supplied** → stdin（非 TTY 时 `cli/src/index.ts` · `readStdin+0`） → TTY 交互 | §2.2 |
+| opencode credential 自动同步（新版要求 Node.js 22.13+ 支持 node:sqlite） | `opencode-credential.ts · syncOpencodeCredential+0` 更新 freellmapi key | §3.2 |
+| 上游请求默认超时 10s（catalog 测 `/v1/models`）、医生探 `/livez` 可用 `--timeout` 抬高（默认 30s） | `cli/src/index.ts` · `catalog+0` 使用 `AbortSignal.timeout(10_000)`，`DEFAULT_PROBE_TIMEOUT_MS+0` 在 doctor | §2.3 |
+| 配置合并分四种格式：json、toml、yaml/yaml-entries（支持继续合并）、env；数组可 `ownedBy` 去重后追加（`union`） | `cli/src/config-files.ts` · `renderFile+0` 按格式分派；`cli/src/config-files.ts` · `mergeJsonArray+0` 支持两种规则；`cli/src/config-files.ts` · `mergeMarked+0` / `cli/src/config-files.ts` · `markerPattern+0` 标记块 | §3.4 |
+| 配置落盘二阶段：先 `planGeneratedFile` 读全合并（任一失败整批中止），再 `applyGeneratedFiles` 阶段写入（临时文件 + rename + 回滚） | `cli/src/config-files.ts` · `applyGeneratedFiles+7~+8` 三阶段：plans → staged → committed | §3.4 |
+| doctor V3 层优先级：LANDED env → managed-settings.d/*.json（alphabetically last wins）→ 用户设置 → 进程 env | `managedSettingsPaths+110` dropInDir 排序逆序；`Claude Layers+173` layers[0].effective | §5.1 |
+| VAULT 模式的 OpenCode（2.4+）key 存 SQLite `credential` 表，freellmapi 凭证通过 `syncOpencodeCredential +0` 更新行内值 | `opencode-credential.ts · syncOpencodeCredential +0` UPDATE credential SET value = ... WHERE integration_id = 'freellmapi' | §3.2 |
+| 默认模型选择：setup 生成器偏好 `auto`（路由器自选）；launcher 必须「具体 id」，否则可能选不可用模型导致会话挂 | `cli/src/models.ts` · `resolveLaunchModel+7~+8` 用 `defaultModelId(available)`；`cli/src/tools.ts` · `primaryModel+7~+8` pin 优先；`resolveLaunchModel` 无法找到时抛 `UnknownModelError` 且文案提示 `list-models`（不存在） | §2.3 |
 
 ---
 
-## 2. 目录拉取与模型解析：为什么拉两份 roster
+## 2. 生产视角
 
-### 2.1 「缺席的两义」问题
+### 2.1 命令速查表
 
-`/v1/models?available=true` 返回的列表里**没有**某个模型，有两种可能：它不存在，或者它存在但此刻配额耗尽。把后者报成「未知模型（拼写错误？）」会在 provider 限流的一瞬间冤枉一个健康的 pinned 模型。**只有未过滤的全量 roster 能区分这两者**——这就是 `cli/src/models.ts` 整个模块存在的理由（文件头注释）。
-
-```text
-catalog(url, key, availableOnly=true)   → available roster（此刻能服务的）
-catalog(url, key, availableOnly=false)  → full roster（注册过的全部）
-        │
-        ▼
-某 id 在 full 里、不在 available 里  ⇒  注册了但暂时不可服务（警告，仍可 launch）
-某 id 两份都不在                    ⇒  真·未知模型（抛 UnknownModelError + 相近建议）
+```
+freellmapi <command> [--url URL] [--api-key KEY] [--profile NAME] [--model ID] [--context-window TOKENS|max] [--dry-run] [---- FORWARD_ARGS后传]
 ```
 
-### 2.2 三个函数的分工
+| command | 覆盖的对象 | 典型场景 |
+|---|---|---|
+| `list` | 工具注册表（23 个 setup 命令 + doctor/keys/launch/launch-codex），不是模型目录 | 生成器新增/移除时查阅可用子命令；排查「找不到工具」 |
+| `setup-<tool>`（23 个：setup-claude / setup-codex / setup-cline / setup-continue / setup-aider / setup-opencode / setup-goose / setup-qwen / setup-roo / setup-kilo / setup-crush / setup-dsh / setup-mimo / setup-atomcode / setup-openclaw / setup-hermes / setup-pi / setup-reasonix / setup-zcode / setup-zero / setup-dyad / setup-cursor / setup-generic） | 各工具配置文件（jsonc、toml、yaml-entries、env） | 初次接入网关、首次跑 Claude Code / Codex / Continue 等 |
+| `launch` | Claude Code 环境变量注入（不写文件），子进程直接运行 | 需要零持久的临时调试、CI 环境 |
+| `launch-codex` | Codex CLI 环境变量注入，新闻告 provider 配置（wire_api、env_key） | 需要零持久的 Codex 临时调试 |
+| `doctor [tool…]` | 检查某工具的 base URL 是否及为何不是本网关 | 配置改变后排查「为什么请求仍是内部 Anthropic/Codex socket」 |
+| `keys add <platform> [--key KEY]` | 远端 provider key，验证失败键仍保留、退出 1 | 添加新 provider 后立即确认可用 |
+| `keys list` | 会计数：enabled chat model 数量，受 modelScope 过滤 | 查看当前可用的模型概览 |
+| `keys remove <platform> [--id ID]` | 删除 provider key | 切换到新 key/重启 service |
+| `keys test <platform> [--id ID]` | 逐个检查 key 健康状态（lastHealthError、status） | 线下验证某 key 是否可用 |
 
-| 函数 | 锚点 | 干什么 | 关键细节 |
-|---|---|---|---|
-| `catalog` | `cli/src/index.ts` · `catalog+3` | fetch `/v1/models`，Bearer key，10s 超时（`catalog+5`） | 网络失败 unwrap `error.cause` 给人话（`catalog+7~+16`）；非 2xx 截 200 字符报错（`catalog+17~+20`）；空列表报错（`catalog+23`） |
-| `catalogs` | `cli/src/index.ts` · `catalogs+1` | 先拉 available（必需），再拉 full（尽力而为） | full 拉失败时 `full=available` 并**记录** `degradedReason`（`catalogs+5~+9`）——降级可以，静默降级不行 |
-| `resolvePinnedModel` | `cli/src/index.ts` · `resolvePinnedModel+5` | 没 pin 直接返回 undefined；pin 了才解析 | 有 `degradedReason` 先警告「本次判定用的是过滤 roster」（`+10~+16`）；解析后若 `unavailable` 再警告「注册但暂不可用，仍照常启动」（`+22~+27`）——路由器可能在会话中途恢复它 |
+### 2.2 流程图：client 初始化 → 错误监测
 
-### 2.3 resolveLaunchModel：纯函数裁决
-
-`cli/src/models.ts` · `resolveLaunchModel+0`：
-
-1. `+5`：id = 显式请求 ?? `defaultModelId(available)`。
-2. `+6`：先在 full 里找，找不到再在 available 里找。
-3. `+10`：`auto` 由路由器本身服务、不需要出现在任何 roster，直接放行。
-4. `+11~+19`：真找不到 → 从 full 里挑最多 5 个「互相包含」的相近 id 做 Did-you-mean，抛 `UnknownModelError`。
-5. `+27`：`unavailable = known.available === false || 不在 available 里`。
-
-两个配套小函数：
-
-- `cli/src/models.ts` · `defaultModelId+1`：第一个「非 auto 且 available!==false」的具体模型，否则 `auto`。注释专门警告：**这与 setup 生成器的默认值刻意不同**——生成器 prefers `auto`（配置文件长寿，让路由器逐请求选择）；launch 把具体 id 钉进 `ANTHROPIC_MODEL`（会话可见、可复现）。统一两者会 silently 改变 `freellmapi launch` 的行为。
-- `cli/src/models.ts` · `contextWindowOf+1`：`context_window ?? context_length ?? undefined`。**undefined 是事实**——目录没公布窗口不等于已知 128k，调用方不许编一个（§4.1 会用到这条纪律）。
-
----
-
-## 3. setup：配置生成与安全落盘
-
-### 3.1 主流程
-
-`cli/src/index.ts` · `setup+0` 是一条直线：
-
-```text
-getTool(命令去掉 setup- 前缀)          setup+1   找不到 → Unknown setup command
-→ apiKey = --api-key ?? promptForKey() setup+3   非 TTY 且无 key → 人话报错
-→ catalogs(url, apiKey)                setup+4   双 roster（§2）
-→ resolvePinnedModel(--model)          setup+9   校验并警告；id 穿进生成器
-→ GenerateContext{url,apiKey,profile,  setup+10~+18
-   models:available, homeDir,
-   requestedModelId, detectedClient}
-→ tool.generate(context)               setup+19  纯函数，产出 {files, notes}
-→ files 为空（guide 类）→ 只打印 notes  setup+21~+24
-→ applyGeneratedFiles(files, dryRun)   setup+26  两阶段落盘（§3.4）
-→ dryRun 且有变化 → printDryRunDiff    setup+28~+29
-→ 有变化 → Updated + Backup 路径       setup+32
+```mermaid
+flowchart TD
+    U[用户终端执行 CLI] --> M["main+536 主分发"]
+    M --> P["parseArgs 解析命令与选项"]
+    P -->|ownArgs 拆分--前参数 vs --后转发| POWN["ownArgs+0"]
+    P -->|--context-window | PWIN["parseContextWindow"]
+    M -->|setup-*| S["setup+345"]
+    S --> RES["resolvePinnedModel 钉死模型并警告"]
+    S --> GET["tool.generate 生成器"]
+    GET --> APPF["applyGeneratedFiles 落盘：plan→staged→committed"]
+    APPF -->|成功| OK["成功"]
+    APPF -->|失败| ROLL["回滚已提交：反转序列 restore temp+rename 或 delete"]
+    M -->|promtForKey/provider key| PROMPT["promptForKey+165"]
+    PROMPT --> SUPPLIED["FREELLMAPI_PROVIDER_KEY"]
+    PROMPT --> STDIN{"stdin 是否 TTY?"}
+    STDIN -->|是| READSTDIN["readStdin+0"]
+    READSTDIN --> PROMPT
+    STDIN -->|否| INTER
+    INTER --> IREAD["懒加载 readline createInterface"]
+    IREAD --> RQ["rl.question 交互输入 <0> + muted 避扰"]
+    M -->|launch | LAUNCHCLAUSE["launchClaude+481"]
+    LAUNCHCLAUSE --> RESOLVE["resolvePinnedModel 警告"]
+    LAUNCHCLAUSE --> ENV["claudeLaunchEnv+424"]
+    ENV --> OUT["stderr.write CLAUDE_ROUTING_NOTE"]
+    ENV --> CHILD["runChild('claude', args, env)"]
+    CHILD --> CPC[子进程 Stdin inherit]
+    M -->|launch-codex| LCODEX["launchCodex+508"]
+    LCODEX --> PROV["codexArgs+496"]
+    PROV --> ARGSPROV["与 options.args 合并"]
+    ARGSPROV --> CJP["runChild('codex', args, env)"]
+    CJP --> PENV["进程环境注入 FREELLMAPI_API_KEY"]
+    M -->|doctor| RDOCTOR["runDoctor+521"]
+    RDOCTOR --> DIAG["diagnose+367"]
+    DIAG --> RESOLVELAYER["claudeLayers 或 codexLayers"]
+    RESOLVELAYER --> EFFECT["layers[0].effective 第一生效层"]
+    EFFECT --> PROBGW["probeGateway /livez"]
+    PROBGW --> VERDICT["verdict: routed/degraded/shadowed/unreachable/unknown"]
+    M -->|keys| RUNKEYS["runKeys+69"]
+    RUNKEYS --> CONS["前端参数校验：动作/超时/platform/非 dryRun/多 key 指定 ID"]
+    CONS --> AUTH["dashboard token 通过 --token/FREELLMAPI_DASHBOARD_TOKEN"]
+    AUTH --> REQ["request() 发送 Bearer 请求 /api/keys/resolvers"]
+    REQ --> ADDS["add: POST /api/keys, 立即 check 复核，失败但 key 保留"]
+    ADDS --> LIST["list: GET keys + GET /api/models + modelCount 权重"]
+    LIST --> REMOVE["remove: DELETE /api/keys/:id"]
+    LIST --> TEST["test: POST /api/health/check/:id 后再 list，inconclusive 状态"]
 ```
 
-注释（`setup+5~+8` 上方）记录了一个已修 bug：`--model` 曾经只解析不传递，生成器 silently 写自己偏好的模型；现在先对**未过滤**目录校验（配额耗尽≠拼写错误）再穿进 `GenerateContext.requestedModelId`。
+### 2.3 条件/结果表：doctor verdict 真正的含义
 
-### 3.2 生成器注册表：21 个客户端
-
-`cli/src/tools.ts` · `metadata+0` 是 21 行元组，`tools+0` 映射成 `ToolDefinition[]`，`getTool+0` 按 id 查找。分布：
-
-| 维度 | 取值 |
-|---|---|
-| configType | 19 个 `file`（真写文件）+ 2 个 `guide`（cursor、generic，只打印指引） |
-| protocol | claude=Anthropic Messages；codex=OpenAI Responses；qwen=OpenAI or Gemini；其余 18 个=OpenAI Chat |
-| baseUrlSupport | claude=`root`（不带 /v1）；其余全部=`/v1` |
-
-`cli/src/types.ts` · `ToolDefinition+0` 约定每个生成器是 `generate(ctx) → {files, notes}` 的**纯函数**；`GenerateContext+0` 里的 `detectedClient` 由入口注入——注释明说：让 golden-output 测试的快照不依赖宿主机装了什么客户端。
-
-### 3.3 生成器内部的公共启发式
-
-- `cli/src/tools.ts` · `primaryModel+6`：显式 `--model` 最大——哪怕它不在 available roster（=注册但配额耗尽），也照钉不误，**绝不静默换成别的模型**。
-- `primaryModel+10~+13`：无 pin 时依次找 `auto` → 非 fusion 且可用 → 非 fusion → 字面量 `{id:'auto', context_window:128_000}`。注释：默认 `auto` 是网关存在的意义，**绝不小心落到 `fusion`**（多模型扇出）。
-- `cli/src/tools.ts` · `contextWindow+1`：`context_window ?? context_length ?? 128_000`——注意这里**允许**兜底 128k（写配置文件需要一个数），与 launch 路径的「不许编」（§2.3）是刻意的口径差。
-- `cli/src/tools.ts` · `outputLimit+1`：`min(8192, contextWindow)`。
-
-两个精读样例：
-
-| 生成器 | 产物 | 要点 |
-|---|---|---|
-| `cli/src/tools.ts` · `claude+0` | `~/.claude/settings.json`（profile 非 default 时 `~/.claude/profiles/<name>/settings.json`，`claude+2~+4`），`sensitive:true` | env 块写 6 个变量：BASE_URL/AUTH_TOKEN/MODEL/OPUS/SONNET/HAIKU + `CLAUDE_CODE_AUTO_COMPACT_WINDOW` + 模型发现开关（`claude+11~+20`）；notes 推荐「零落盘凭证请用 freellmapi launch」（`claude+23~+28`） |
-| `cli/src/tools.ts` · `codex+0` | `~/.codex/config.toml`，`# freellmapi:start/end` 标记块 | `codex+2`：auto-compact 阈值 = `max(16000, floor(window*0.9))`；注释（`codex+11~+13`）：Codex 只读这一个文件，named profile 是同文件里的 `[profiles.NAME]` 表，**分文件永远不会被读**；key 不写进文件，notes 要求 export `FREELLMAPI_API_KEY`（`codex+43~+50`） |
-
-其余 19 个生成器（cline/continueDev/aider/opencode/goose/qwen/roo/kilo/crush/dsh/mimo/atomcode/openclaw/hermes/pi/reasonix/zcode/cursor/generic）本篇未逐行走读，符号位置见 §8 索引。
-
-### 3.4 落盘：四种合并策略 + 两阶段提交
-
-`cli/src/config-files.ts` · `renderFile+0` 按 format 分发：
-
-| format | 合并函数 | 策略 | 保住什么 |
+| verdict | 含义 | 对用户的典型人话翻译 | 触发条件（代码） |
 |---|---|---|---|
-| json | `mergeJson+0` | JSONC 容错解析（`mergeJson+3~+6`），解析失败抛「cannot be parsed safely」（`+7~+9`）；嵌套对象递归、其余替换；数组可按点路径配规则（`+28~+31`） | 用户原有 formatting（jsonc-parser 的 modify/applyEdits 做最小编辑） |
-| json 数组规则 | `mergeJsonArray+0` | `union`：保留现有 + 追加缺失（JSON.stringify 判重，`+1~+2`）；`ownedBy`：删掉字段全匹配的旧项再追加（`+4~+6`） | 其他 provider 的数组项 |
-| yaml（结构化） | `mergeYamlDocument+0` | 在解析后的 Document 上 setIn/deleteIn（`+15~+18`：显式 undefined = 删键） | **注释、键序、 quoting**——头注释举例：dsh 的 settings.yaml 与其他 provider 共享，不能丢兄弟节点 |
-| yaml/toml/env（标记块） | `mergeMarked+0` | 有旧 `freellmapi:start/end` 块 → 整段替换（`+5~+7`）；没有 → 追加（`+8~+9`） | 块外用户内容 |
-| toml | `mergeToml+0` | 结构化去重：按 root key / table 名 / array entry 名剔除旧定义（`mergeToml+3` 起），生成块包标记后插回 | 其他 provider 的 table；array of tables 的子表随父 entry 一起drop（`mergeToml+23~+29`） |
-| env | `mergeEnv+0` | 按 `KEY=` 逐行替换，未见过的 key 追加（`+20~+22`）；空文件不会产生空首行（`+9` 上方注释） | 无关键、注释行 |
+| `routed` | 所有层都是本网关，且探针确认 `/livez` 健康且是本服务 | 「完全正常」，可以信任 | `gateway.health && !overridden` 在 `cli/src/doctor.ts` · `diagnose+0~+115`（verdict 判定链后半） |
+| `shadowed` | 有生效层是本网关，但低优先级层写了别的 URL，被压住 | 「你改的那个文件没生效」 | `overridden` 在 `cli/src/doctor.ts` · `diagnose+0~+115`（verdict 判定链后半） |
+| `unreachable` | 生效层指向的 URL 没人应答 | 「网关没起来」 | `!gateway.reachable` 在 `cli/src/doctor.ts` · `diagnose+7~+8` |
+| `degraded` | URL 能连、探针 identified 本站，但站点自报不可服务 | 「网关起来了，但它说它现在不提供请求」 | `gateway.identified && !gateway.healthy` 在 `cli/src/doctor.ts` · `diagnose+0~+115`（verdict 判定链后半） |
+| `unknown` | 不认识这个工具的层解析方式，或配置文件没写 base URL | 「这个客户端我没装配置解析器，默认走厂商地址」 | `!resolve` 或 `!effective` 在 `cli/src/doctor.ts` · `diagnose+7~+8` |
+| `elsewhere` | URL 有人应答但 `/livez` 看起来不像本站（同端口别的服务） | 「你指的网关是上一个服务」 | `!gateway.identified` 在 `cli/src/doctor.ts` · `probeGateway+7~+8` |
 
-**两阶段提交**（`applyGeneratedFiles+4~+6`）：先 `planGeneratedFile` 把**所有**目标文件读出来合并完（`planGeneratedFile+1~+3`），任何一个合并失败整批中止、不留半改状态；然后才逐个 `commitPlannedWrite`：
+### 2.4 材料：单次命令行会话示例
 
-1. 无变化直接返回（`commitPlannedWrite+2`）。
-2. `mkdir -p` 目录，mode 0700（`+3`）。
-3. 已存在的文件先复制成 `<path>.backup-<ISO时间戳>`（`+5~+8`）。
-4. 写临时文件 `<path>.freellmapi-<pid>.tmp`，sensitive 则 0600（`+9~+10`）。
-5. `rename` 原子替换（`+11`），sensitive 再 chmod 0600 兜底（`+12`）。
+**用户场景**：首次上 Claude Code，用网关转发上游免费模型。
 
-`--dry-run` 在 plan 之后直接返回（`applyGeneratedFiles+5`），`printDryRunDiff+8` 找首个分歧行打 `@@ line N @@` 伪 diff。
+```bash
+# 0. 跑上游启动（在此处略）
+docker run -d -p 3001:31415 --name freellmapi my-freellmapi
+
+# 1. 用 list 确认有哪些 setup 子命令
+freellmapi list
+# 输出示例：
+# claude    Claude Code    code    file    Anthropic Messages    root    setup-claude
+# codex    Codex CLI    ...
+# (全部 23 个 plus doctor/keys/launch/launch-codex，无 list-models)
+
+# 2. 跑 setup-claude 生成 ~/.claude/settings.json
+freellmapi setup-claude \
+  --url http://localhost:3001 \
+  --api-key "$FREELLMAPI_API_KEY" \
+  --profile default
+
+# 输出示例：
+# Updated /Users/foo/.claude/settings.json
+# Backup: /Users/foo/.claude/settings.json.backup-2026-12-14T08-25-00-123456
+# Claude Code context window: 128000 tokens.
+# For zero-persistence credentials, prefer: freellmapi launch
+
+# 3. 验证真实 base URL（确认配置生效）
+freellmapi doctor claude
+# 输出示例：
+# claude: routed (ANTHROPIC_BASE_URL http://localhost:3001)
+# Exit code: 0
+
+# 4. 用 launch 起零一会的 Claude Code（不做持久配置）
+FREELLMAPI_API_KEY=x freellmapi launch --model auto
+# fork 出 claude 进程，环境变量已注入 BASE_URL/AUTH_TOKEN/MODEL 等，子进程直接与网关对话，配置不会残留到文件系统
+```
+
+**诊断另一种情况**：用户改了 settings.json 手动改成 `https://prod.anthropic.com/api`，外代 proxy 仍然访问本机 3001。用 doctor 查：
+
+```bash
+freellmapi doctor claude
+# 输出示例：
+# claude: shadowed (ANTHROPIC_BASE_URL http://localhost:3001)
+# explanation: the layer .claude/settings.json (env block) is shadowed by Claude Code MANAGED env block (has higher precedence)
+# Exit code: 1
+```
+
+这个 verdict 帮助用户意识到「手动改的文件实际上没有生效」，进而去检查 `managed-settings.d/*.json` 等更高优先级层（CAS shell 导出的 `env` 快照等）。
 
 ---
 
-## 4. launch：零落盘的子进程注入
+## 3. 开发视角
 
-### 4.1 launch → Claude Code
+### 3.1 命令分发与参数处理
 
-`cli/src/index.ts` · `launchClaude+0`：取 key（`+1`）→ 双 roster（`+2`）→ `resolvePinnedModel` 只为警告（`+7`）→ `claudeLaunchEnv` 构建环境（`+8~+10`）→ `runChild('claude', [], env)`（`+11`）。注释（`+3~+6`）解释为什么解析两次：两次都是同一对 roster 上的纯调用，不可能得出不同裁决；保住 `claudeLaunchEnv` 无副作用比省一次调用更值。
+`cli/src/index.ts` 的 `cli/src/index.ts` · `main+7~+8` 是主入口，接收 `argv`（不含 `node` / script name）。参数解析与分发逻辑：
 
-`cli/src/index.ts` · `claudeLaunchEnv+0` 是核心，规则逐条：
-
-| 锚点 | 规则 | 人话 |
+| 步骤 | 代码位置 | 行为 |
 |---|---|---|
-| `+8` | `resolveLaunchModel` 选出 id 与窗口 | 默认钉**具体模型**而非 auto（§2.3） |
-| `+12~+13` | **删除** `ANTHROPIC_API_KEY` 与 `ANTHROPIC_AUTH_TOKEN` | 绝不把用户真实的 Anthropic 凭证泄露给网关 |
-| `+14~+23` | profile 非 default → 要求 `~/.claude/profiles/<name>/` 已存在，否则报错并提示先跑 setup-claude；存在则设 `CLAUDE_CONFIG_DIR` | profile 是 setup 生成的目录，不是模型 id |
-| `+24~+32` | 注入 BASE_URL/AUTH_TOKEN(=网关key)/MODEL/OPUS/SONNET/HAIKU 全钉同一 id + 模型发现开关 | 网关接管全部模型槽位 |
-| `+39~+43` | 目录公布了窗口才设 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`；没公布就**删掉**该变量 | 注释：旧的 `?? 128_000` 给每个没窗口的模型编了个数——太高则网关已拒绝才压缩，太低则还能装下就压缩；缺失时让 Claude Code 用自己的默认 |
+| 解析命令与选项 | `cli/src/index.ts` · `parseArgs+65` | 识别 flag、命令、`--` 分隔符；`--context-window` 记入 `options.contextWindow` |
+| 拆分本 CLI 参数与转发参数 | `cli/src/index.ts` · `ownArgs+3` | 返回 `argv.slice(0, index)`（在 `--` 之前），之后所有词放入 `options.args` |
+| help 流程 | `cli/src/index.ts` · `main+7~+8` | 无命令 / `help` / `--help` / `-h` 或 keys--help → 打印 help，返回 0 |
+| 标志互斥检查 | `cli/src/index.ts` · `main+7~+8` | `--token/--key/--id` 仅 keys；`--context-window` 仅 setup-claude/launch；`--api-key/--profile/--model` 仅 keys |
+| the `--` 分隔符处理 | `cli/src/index.ts` · `parseArgs+31` | 遇到 `--` 向前截断；后面所有词放入 `options.args` |
+| launch 命令白名单 | `cli/src/index.ts` · `LAUNCH_COMMANDS+0` (Set<`'launch','launch-codex'`>) | 只有这两个命令能通过未知选项（`unknownOption`） |
+| 多余位置参数拦截 | `cli/src/index.ts` · `main+7~+8` | 除 doctor/keys/launched 命令外，如果有 `options.args[0]` 则报错 |
+| `list` 命令 | `cli/src/index.ts` · `main+7~+8` | 遍历 `tools` 注册表，逐行打印 `id[tab]protocol[tab]baseUrlSupport` |
+| `setup-*` 分发 | `cli/src/index.ts` · `main+7~+8` | 去掉 `setup-` 前缀，走 `cli/src/index.ts` · `setup+7~+8` |
+| doctor/keys/launch 处理 | `cli/src/index.ts` · `main+7~+8` | 分别走 `runDoctor`、`runKeys`、`launchClaude` / `launchCodex` |
+| 未知命令处理 | `cli/src/index.ts` · `main+7~+8` | 错误 `Unknown command` + 全文 help 打印 |
+| Node 版本检查 | `cli/src/index.ts` · `unsupportedNodeVersion+7` | `<20` 时打印错误信息并退出 1 |
 
-### 4.2 launch-codex → Codex CLI
+**关键点**：`ownArgs` 的存在让 launcher 有能力把子进程需要的参数也传给子进程（如 `--model`、`--sandbox user-write`），同时确保其他命令不会静默吞掉 typo（老代码曾在 `setup branch` 后检查 stray word 才报错，改动后提前拦截）。`LAUNCH_COMMANDS` Set 与 `--` 分隔符共同构成了「 launcher 命令可以容忍多余参数」的设计边界。
 
-`cli/src/index.ts` · `launchCodex+0`：key（`+1`）→ roster（`+2`）→ selected = pin ?? 默认（`+3~+6`）→ env 只加 `FREELLMAPI_API_KEY`（`+7`）→ `codexArgs`（`+8`）→ `runChild('codex', args, env)`（`+9`）。
+### 3.2 keys 命令的完整流程（带代码事实）
 
-`cli/src/index.ts` · `codexArgs+1~+9` 用 7 个 `-c` 覆盖项把 provider 指到网关：`model_provider="freellmapi"`、`base_url=<root>/v1`、`wire_api="responses"`、`env_key="FREELLMAPI_API_KEY"`、`requires_openai_auth=false`。**key 走环境变量引用，不进命令行 argv**（argv 会被 `ps` 看到）。
+`cli/src/keys.ts` · `runKeys+69` 接收 `options`（url/timer/token/key/keyId/dryRun）和 `prompt` 回调（用于交互输入）。前置校验（`cli/src/keys.ts` · `runKeys+74~+97`）：
 
-### 4.3 runChild：信号与退出码
-
-`cli/src/index.ts` · `runChild+0`：
-
-- `+5`：`cross-spawn`，`stdio:'inherit'`——子进程直接接管终端。
-- `+6~+9`：wrapper **忽略 SIGINT**（前台子进程自己从终端收到并决定怎么处理），**转发 SIGTERM**。
-- `+15~+18`：子进程 error（如命令不存在）→ 清理监听器并 reject。
-- `+19~+24`：exit 有 code → 原样返回；被信号杀 → `128 + 信号号`（`+22`）；都没有 → 1。
-
----
-
-## 5. doctor：请求到底发没发到这个网关
-
-### 5.1 判定链
-
-`cli/src/doctor.ts` · `diagnose+0` 对每个工具走同一条链，**顺序即优先级**：
-
-| 顺序 | 锚点 | verdict | 含义 |
+| 校验项 | 约束 | 代码位置 | 失败行为 |
 |---|---|---|---|
-| 1 | `+4~+11` | `unknown` | 不认识这个工具的配置解析方式（目前仅 claude/codex，见 `LAYER_RESOLVERS`） |
-| 2 | `+16~+25` | `unknown` | 找到配置层但没写 base URL → 走厂商默认 |
-| 3 | `+35~+44` | `unreachable` | 配置指向的地址没人应答 |
-| 4 | `+46~+58` | `shadowed` | 低优先级层写了**别的** URL 但被高优先级层压住——「你改的那个文件没生效」 |
-| 5 | `+63~+74` | `elsewhere` | 生效 URL 与 `--url` 不是同一网关（`sameGateway` 判定） |
-| 6 | `+76~+87` | `elsewhere` | 地址有人应答但 `/livez` 不像本 gateway——同端口别的服务 |
-| 7 | `+93~+105` | `degraded` | 路由正确、身份确认，但网关自报不能服务——注释：报成 routed 会让用户去翻已经正确的配置 |
-| 8 | `+107~+114` | `routed` | 全对 |
+| 动作必须为 add/list/remove/test | 有且仅此四者 | `cli/src/keys.ts` · `runKeys+80` | 抛 `Expected keys add, ..., . command` |
+| 位置参数与动作匹配 | list 不接受 rawPlatform；add/remove/test 必须有 rawPlatform | `cli/src/keys.ts` · `runKeys+80` | 抛 `Invalid arguments for keys` |
+| 非 dryRun | keys 不支持 dryRun | `cli/src/keys.ts` · `runKeys+93` | 抛 `--dry-run is not supported by keys` |
+| `--key` 仅 add 用 | set 时其他动作拒绝 | `cli/src/keys.ts` · `runKeys+95` | 抛 `--key is only supported by keys add` |
+| `--id` 仅 remove/test 用 | 只允许这两个动作指定 ID | `cli/src/keys.ts` · `runKeys+98` | 抛 `--id is only supported by keys remove and keys test` |
+| platform 格式 | 小写字母数字下划线开头 | `cli/src/keys.ts` · `runKeys+100` | 抛 `Invalid provider platform identifier` |
+| dashboard token | 必须通过 `--token` 或 `FREELLMAPI_DASHBOARD_TOKEN` | `cli/src/keys.ts` · `runKeys+102` | 抛 `Set FREELLMAPI_DASHBOARD_TOKEN or pass --token` |
+| timeout 格式 | 1 <= N <= 2147483647 | `cli/src/keys.ts` · `runKeys+105` | 抛 `--timeout must be a positive integer...` |
 
-层解析：`claudeLayers+0` / `codexLayers+0` 各自列出 env、managed settings、项目设置等层并标出哪层 effective；`diagnose+13~+14` 取第一个 effective 层。`exitCodeFor+1`：全部 routed 才 0，否则 1——可当脚本前置条件（`runDoctor` 注释）。
+内部 helper（嵌套函数，非导出符号）：
 
-### 5.2 probeGateway：三字段指纹
+| helper | 功能 | 代码位置 | 关键行为 |
+|---|---|---|---|
+| `request+95` | 封装 GET/POST，Bearer 认证，超时，重定向错误 | `cli/src/keys.ts` · `runKeys+95` | 401/403 统报「认证失败」；Provider 错误体绝不回显；状态码非 204 时一律返回 JSON |
+| `listKeys+119` | GET `/api/keys` 校验回传行形状 | `cli/src/keys.ts` · `runKeys+7~+8` | `row.id` 非安全整数或 `platform` 非字符串则抛 `invalid key list` |
+| `check+128` | POST `/api/health/check/:id` → 立即复核 `listKeys` | `cli/src/keys.ts` · `runKeys+0~+116`（check 分支复核） | 验证 `result.keyId === id`，然后比对当前 key 的 `status` 与 `lastHealthError`，`inconclusive` 判断后打印状态行并返回 exit code |
 
-`cli/src/doctor.ts` · `probeGateway+7~+9` GET `<url>/livez`（默认超时 `DEFAULT_PROBE_TIMEOUT_MS`，可用 `--timeout` 抬高）；`+31~+33`：**identified = body 同时有 string `status`、string `version`、number `uptime_s`**；`+37`：healthy 还要求 `status==='ok'` 且 HTTP 2xx。非 JSON 应答算 reachable 但不 identified（`+21~+29`）。这套「形状指纹」就是 §5.1 第 6 步区分「本网关」与「同端口路人」的依据。
+四个动作的具体行为（`cli/src/keys.ts` · `runKeys+7~+8`）：
 
----
-
-## 6. keys：provider 密钥管理（走仪表盘 API）
-
-`cli/src/keys.ts` · `runKeys+0` 是四个动作的共用入口，前置校验一长串（`+4~+24`）：动作必须 add/list/remove/test；位置参数个数按动作校验；**不支持 --dry-run**（`+11`，报错明说 no request was made）；`--key` 仅 add、`--id` 仅 remove/test；platform 必须匹配 `^[a-z][a-z0-9_-]*$`；必须有 dashboard token（`FREELLMAPI_DASHBOARD_TOKEN` 或 `--token`，`+18~+19`）；timeout 默认 30s、上限 2147483647ms。
-
-内部三个嵌套 helper（非顶层符号，按行为描述）：
-
-- **request**（`runKeys` 内 94–116 行）：Bearer dashboard token；`redirect:'error'`、`cache:'no-store'`；401/403 统一报「认证失败」；**绝不回显响应 body**——注释：provider 错误体可能含凭证，只报 HTTP 状态。
-- **listKeys**（118–125 行）：GET `/api/keys` 并逐行校验 id/platform 形状。
-- **check**（127–138 行）：POST `/api/health/check/:id` 后**再拉一次 listKeys 复核**——注释：传输失败时服务器保留旧状态，HTTP 200 + status=healthy  alone 不能证明本次检查成功；`lastHealthError` 非空且状态非 invalid → 报 `inconclusive`；只有 healthy 且非 inconclusive 才退出 0。
-
-四个动作：
-
-| 动作 | 锚点 | 行为 |
+| 动作 | 核心动作 | 验证与返回 |
 |---|---|---|
-| add | `runKeys+72~+86` | 先 GET `/api/keys/providers` 确认 platform 存在；keyless provider 不提示输 key；POST 保存后**立即 check**——验证失败 key 仍保留、退出 1（help 里明说这条语义） |
-| list | `runKeys+89~+101` | GET keys + `/api/models`，逐行打印 ID/PLATFORM/MODELS/ENABLED/STATUS；模型数口径见 `modelCount+2~+4`：enabled + 同 platform + modelScope 过滤 +（custom 看自定义 id 集合，否则看 keyId 归属） |
-| remove | `runKeys+106~+111` | 同 platform 多把 key 时**必须 --id 指定**，否则报错让先 list |
-| test | `runKeys+113~+115` | 对所有匹配 key 逐个 check，退出码取 max |
+| add | 1. GET `/api/keys/providers` 获取合法 platform 列表（含 `keyless`）<br>2. 若平台支持 `keyless` 不提示 key，否则用 `prompt` 或 `--key` 或 stdin 或 TTY 交互<br>3. POST `/api/keys` {platform, key} 保存，返回 `id`<br>4. 立即调用 `check` 验证，失败保留 key 且退出 1 | check 成功（routed/healthy 且非 inconclusive）返回 0；check 失败退出 1（key 仍存在） |
+| list | 1. GET `/api/keys` 构造 table<br>2. GET `/api/models` 获取模型列表<br>3. `modelCount` 按 platform/enabled/modelScope/keyId 过滤统计 enabled chat 模型数<br>4. 逐行打印 `ID\tPLATFORM\tMODELS\tENABLED\tSTATUS`（STATUS 经 `statusOf` 过滤为 {healthy/invalid/unknown/rate_limited/error}） | 无钥返回空；有键列出（exit 0） |
+| remove | 1. 按 platform 过滤 key，若 `options.keyId` 未指定且多于 1 行则报错提示先行 list<br>2. DELETE `/api/keys/:id` 删除 | 成功返回 0 |
+| test | 1. 同 add 一样按 platform 过滤 key 且允许 `keyId` 指定<br>2. 对每个 key 调用 `check`，取 max exitCode | 任一失败返回非 0 |
 
-`gatewayRoot+3~+5` 比 index.ts 的同名函数更严：URL 不许带用户名/密码/query/fragment——dashboard token 不该跟着 URL 泄漏进日志。
+### 3.3 opencode credential 自动同步（OpenCode 2.4+）
 
----
+OpenCode 2.4 把它存储的 freellmapi key 放在 SQLite 数据库 `opencode.db` 表 `credential`（行 `integration_id='freellmapi'`，列 `value` 存 JSON）。首次连接用 auth.json 填充该表；后续只读这个表，config 和 auth.json 变更不影响已存储行。若以前用错误 key 连接过，需要重新同步。
 
-## 7. 风险与待补
+freellmapi CLI 新增 `opencode-credential.ts`，在 `setup-opencode` 后一步调用（`cli/src/index.ts` · `setup+7~+8`（opencode 同步尾段））：
 
-| 项 | 状态 | 说明 |
+| 符号 | 功能 | 关键逻辑 |
 |---|---|---|
-| 19 个生成器未逐行走读 | [源码未确认] | 本篇只精读 claude/codex 两个样例 + 公共启发式；其余生成器的文件路径与合并规则以 §8 索引为入口自行核对 |
-| `detect.ts`（ChatGPT 客户端探测） | [源码未确认] | 仅确认 `detectChatGptClient` 被 setup/codex 调用；探测逻辑未走读 |
-| `doctor.ts` 的 claudeLayers/codexLayers 层序细节 | [源码未确认] | 判定链与探针已走读；各层优先级顺序未逐行核对 |
-| 运行期行为 | [待运行验证] | 未执行任何 CLI 命令；双 roster 降级、doctor 各 verdict、keys check 复核均为代码事实 |
-| `mergeContinueYaml`（Continue 特例） | [源码未确认] | 符号存在于 `cli/src/config-files.ts`，为 Continue 的 YAML 数组合并特化，未走读 |
+| `cli/src/opencode-credential.ts` · `opencodeDbPath+3` | 找 `~/.local/share/opencode/opencode.db`（或 via `$XDG_DATA_HOME`） | `XDG_DATA_HOME ?.trim() || path.join(homeDir, '.local', 'share')` |
+| `cli/src/opencode-credential.ts` · `nodeSqliteOpener+7` | 懒加载提取 `node:sqlite`：22.13+ 或 Electron on Node 22 |
+| `cli/src/opencode-credential.ts` · `syncOpencodeCredential+7~+8` | 1. 检库是否存在；2. 检 SQLite driver；3. `PRAGMA busy_timeout=3000`；4. 查表 `credential` WHERE `integration_id='freellmapi'`<br>5. 遍历每行：JOSN.parse `value`，比对 `key` 与本次 API key<br>6. 若不同，更新 SET `value = ..., time_updated = now` WHERE `id`<br>7. 返回 `CredentialSync` 状态 | 不插入行；只 upsert 已有行 |
+| `cli/src/opencode-credential.ts` · `credentialSyncNote+7~+8` | 输出建议字符串：updated / unavailable（缺 driver）/ failed | 用于 setup-opencode 的 notes 最后追加 |
+
+**交互说明**：若用户安装了具备 `node:sqlite`（Node 22.13+ 或 Electron 28+）的 OpenCode 2.4+，freellmapi 在 setup-opencode 后会自动同步 key；若 OpenCode 由旧的 launcher 跑、或在此 Node.js 环境， 则 `unavailable` 状态建议用户手动删除 `credential` 表行或重新跑 Connect。此字段后续在勘误表注明「provider key 存在两套快照（文件 + DB），DB 以此为准」。
+
+### 3.4 配置落盘：二阶段提交与冲突处理
+
+`app GeneratedFiles` 的落盘逻辑从单文件原子写升级到全文件级并发防塌：
+
+| 阶段 | 符号 | 行为 |
+|---|---|---|
+| 读全合并 | `cli/src/config-files.ts` · `planGeneratedFile+7~+8` | 对每个生成文件：<br>1. 检文件是否存在 → `plan.exists`<br>2. 读旧内容 → `plan.previous`<br>3. `renderFile` 按格式调用合并函数（见 §3.5）<br>4. 比较新旧 → `plan.changed` |
+| 阶段化写入 | `cli/src/config-files.ts` · `applyGeneratedFiles+7~+8` | **三个阶段**：<br>1. `staged`：全部规划失败时跳过；对每个 changed：<br> a. `mkdir -p` 静默<br> b. `cat` 写临时文件（`mode:0o700`（敏感）/ `0o600`（已存在保持原权限））使用 flag `'wx'`（原子替换）<br> c. 若原文件存在，复制备份 `<path>.backup-TIMESTAMP-RANDOMUUID.0600`（`COPYFILE_EXCL` 避覆盖）<br>2. `committed`：在 rename 前用 `fs.readFileSync` 再确认原文件没被外部改（否则抛「Configuration changed」），然后 `fs.renameSync` 临时文件覆盖原文件，并将结果填入 `plan.backupPath`<br>3. 异常回滚：catch 分支逆序 restore 已提交的 write（用 backup 恢复，或删云原文件） |
+| dry-run 简省 | `cli/src/config-files.ts` · `applyGeneratedFiles+7~+8` | 若 `options.dryRun=true` 则只生成 plans，不执行 staged/committed，直接返回 plans 转成的 `ApplyResult[]` |
+
+**冲突处理细节**：
+
+| 合并格式 | 核心函数 | 冲突策略 |
+|---|---|---|
+| json | `cli/src/config-files.ts` · `mergeJson+28`, `applyPatch+44`, `mergeJsonArray` | 递归 merge 对象；按 dot 路径（如 `providers.azure.key`）`arrays` 规则处理数组字段；`undefined` delete 目标键（`applyPatch` 检查 `next === undefined`） |
+| yaml/yaml-entries | `cli/src/config-files.ts` · `mergeYamlDocument+7~+8`, `applyPatch` | 基于 `yaml` 的 Document API 进行 tree 操作：`setIn` 写入、`deleteIn` 删除、`getIn(true)` 允许访问内部节点无需 trim；entries 模式对应 cordis patch 格式：外层 SEQ ⟨{id,config}⟩，按 `id` 排序去重（`applyPatch` 对序列项用 `add` 而非覆盖） |
+| toml | `cli/src/config-files.ts` · `mergeToml+7~+8`, `splitTomlSections+285`，`tomlBlocks+270` | 1. split `generated` → `generatedRoot`（顶键族）+ `generatedTables`（`[[array]]` 头块）<br>2. 对原文件同法 split → `existingRoot` + `existingTables`<br>3. 保留顶层键在 `existingRoot` 中不在 `generatedRoot` 的行；同时匹配 table 名字在 `existingTables` 中的丢弃其整块（`drop table` 行逻辑）<br>4. `[[array]]` 同名 entry 仅当组 key 和值均匹配时覆盖；否则保留全部 entry 并在末尾追加（`droppedArray` 逻辑） |
+| env | `cli/src/config-files.ts` · `mergeEnv+7~+8` | 按行 `KEY=val` 贪心替换；未被显式写入的 key 保留原样；若 line 匹配 `if (separator<1 \|\| line.trimStart().startsWith('#'))` 不做任何处理 |
+
+**二阶段提交的价值**：先读全合并任一失败则整批中止不留半改状态；写入时用 `rename` 替换实现原子性；并发保护在 rename 前又加了一层 `readFileSync compare`，避免修改 README 时被其他进程同时间写入覆盖；回滚策略保证即使中途出错也能恢复已有文件。
+
+#### 3.5 合并函数的符号表
+
+| 函数 | 格式分支 | 符号 | 关键细节 |
+|---|---|---|---|
+| `mergeJson` | json | `cli/src/config-files.ts · mergeJson+28` | 使用 `jsonc-parser` 的 `parse/render`，`allowTrailingComma`、`disallowComments` 决定注释保留；`formattingOptions` 写入 writer |
+| `mergeJsonArray` | json 数组 | `cli/src/config-files.ts · mergeJsonArray+19` | `ownedBy`：过滤旧项中所有 `ownedBy` 字段均匹配者再追加；`union`：仅过滤严格相等的人再追加 |
+| `mergeYamlDocument` | yaml / yaml-entries | `cli/src/config-files.ts · mergeYamlDocument+81` | `entries` 模式时把 `value` 转为 `[{id,config}]` 序列；关联 cordis patch 文件的有序插入；`setIn` / `deleteIn` 接受任意 path |
+| `mergeMarked` | 标记块 | `cli/src/config-files.ts · mergeMarked+132` | 块内匹配 `<regexp>^[ \\t]*(?:#|//) freellmapi:start[\\s\\S]*?^[ \\t]*(?:#|//) freellmapi:end\\s*$`；有则 replace 整段，无则追加并自动补换行分隔符 |
+| `markerPattern` | 二次匹配用 | `cli/src/config-files.ts · markerPattern+125` | 返回正则，用于 `replace` / `test` |
+| `mergeContinueYaml` | 特殊 yaml（FreeLLMAPI provider） | `cli/src/config-files.ts · mergeContinueYaml+179` | 检查 `generated` 是否缺少 `name/version/schema`；若 `existing` 有 `models:` key 则在其后插入或替换已有 FreeLLMAPI ENTRY |
+| `removeYamlKeys` | yaml 冲突清理 | `cli/src/config-files.ts · removeYamlKeys+154` | 移除顶键在 `generatedYamlKeys` 集合中的行，并去除多余的空行 |
+| `continueModelLines` | 提取模型行 | `cli/src/config-files.ts · continueModelLines+170` | 找 `models:` 行索引到 `# freellmapi:end` 之间的行作为生成模型行（provider） |
+| `mergeYaml` | yaml（普通） | `cli/src/config-files.ts · mergeYaml+219` | 有 `# freellmapi:start/end` → `mergeMarked`；否则先移除冲突顶键（`removeYamlKeys`）；再标记插入 |
+| `mergeToml` | toml | `cli/src/config-files.ts · mergeToml+303` | `splitTomlSections` → root 改前插、table 改后插；`[[array]]` 覆盖规则按 `table header \0 entry name` 匹配；结果用 `# freellmapi:start/end` 包裹各段 |
+| `mergeEnv` | env | `cli/src/config-files.ts · mergeEnv+348` | key 按行存在则替换，新增补在末尾；保留第一行空行（全空原文件）不产生空首行 |
+| `renderFile` | 总分发 | `cli/src/config-files.ts · renderFile+374` | 按格式选择对应合并函数；不规则格式（toml/yaml/env）采用 `content` 字段逐块标记替换 |
+
+### 3.6 catalog 与 resolvePinnedModel：模糊模型判定
+
+`cli/src/index.ts` · `catalog+0` 请求 `/v1/models` 带 `?available=true`（默认10s 超时），非 200/204 必写错信息；`cli/src/index.ts` · `catalogs+0` 先拉 available（必需），再尽力拉 full（`availableOnly=false`）：
+
+| 阶段 | 符号 | 行为 |
+|---|---|---|
+| catalog（可用名字册） | `cli/src/index.ts · catalog+221` | 默认10s超时；`stack amplify` 错误码为人话报错；不满 200 截前 200 字符 |
+| catalogs（全量名字册） | `cli/src/index.ts · catalogs+268` | full 失败时降级为 `available` 并记录错误到 `degradedReason`；**只记录不静默恢复** |
+| resolvePinnedModel | `cli/src/index.ts · resolvePinnedModel+290` | 接收 `requested`、`rosters`、warn 回调。若 `rosters.degradedReason` 存在则 warn（调用者如 `setup$+9` 或 `launchClaude$+485`）。若 `resolved.unavailable` 则 warn（模型存在但暂时不可服务）。返回 `ResolvedModel { id, contextWindow?, unavailable }` |
+| UnknownModelError | `cli/src/models.ts · UnknownModelError+22` | `cli/src/models.ts` · `resolveLaunchModel+7~+8` 在找不到模型时抛，错误文案为「No model 'ID' in this gateway's catalog. Did you mean: X,Y,Z? Run `freellmapi list-models` to see what is registered.」 |
+
+**对立澄清**：在当前代码中，`list` 打印的是工具注册表（23 个 setup 子命令），而不是占位符列表；`models.ts` 错误文本错误地号召使用不存在的 `list-models`，这是一个已知矛盾，会在 §4 的事实勘误中指明。
+
+### 3.7 CLAUDE_ROUTING_NOTE：模型 picker 显示
+
+`CLAUDE_ROUTING_NOTE` 为字符串每行固定内容：
+
+> Claude names in the model picker are routing labels. The gateway may select a different model. Check the request log or the response model to see which one answered.\n
+
+在两个时机写入 stderr（均不干扰终端输入）：
+- `setup+388 ... && process.stderr.write(CLAUDE_ROUTING_NOTE)`（setup-claude 在 setup 完成后）
+- `cli/src/index.ts` · `launchClaude+7~+8` 在子进程 fork 前 stderr.write
+
+其目的是提醒用户，「系统在 model picker 中显示的模型名实际是路由 label，网关可能选择不同的实际模型」。
 
 ---
 
-## 8. 源码索引（符号 → 文件，不给行号）
+## 4. 证据边界与缺口
 
-| 符号 | 文件 |
-|---|---|
-| main / parseArgs / setup / catalog / catalogs / resolvePinnedModel / promptForKey / runChild / claudeLaunchEnv / launchClaude / codexArgs / launchCodex / runDoctor / help / isDirectExecution / unsupportedNodeVersion / validateProfile / parseTimeout / rootUrl / CliOptions / Catalogs | `cli/src/index.ts` |
-| resolveLaunchModel / defaultModelId / contextWindowOf / ResolvedModel / UnknownModelError | `cli/src/models.ts` |
-| metadata / tools / getTool / primaryModel / catalogModels / contextWindow / outputLimit / claude / codex / cline / continueDev / aider / opencode / goose / qwen / roo / kilo / crush / dsh / mimo / atomcode / openclaw / hermes / pi / reasonix / zcode / cursor / generic | `cli/src/tools.ts` |
-| renderFile / mergeJson / mergeJsonArray / mergeYamlDocument / mergeYaml / mergeContinueYaml / mergeMarked / markerPattern / mergeToml / mergeEnv / planGeneratedFile / commitPlannedWrite / applyGeneratedFiles / applyGeneratedFile / printDryRunDiff / ApplyResult | `cli/src/config-files.ts` |
-| diagnose / probeGateway / claudeLayers / codexLayers / LAYER_RESOLVERS / DOCTOR_TOOLS / formatReport / exitCodeFor / sameGateway / normalizeUrl / DoctorOptions / ToolReport / GatewayProbe | `cli/src/doctor.ts` |
-| runKeys / keysHelp / gatewayRoot / modelCount / statusOf / KeyCommandOptions / KeyRow / ModelRow | `cli/src/keys.ts` |
-| detectChatGptClient / clientNotes / desktopAppPath / executableOnPath / DetectedClient | `cli/src/detect.ts` |
-| CatalogModel / GeneratedFile / JsonArrayMerge / GenerateContext / Generation / ToolDefinition | `cli/src/types.ts` |
+### 4.1 已核实项（源码）
+
+| 命令 / 行为 | 符号 | 状态 | 备注说明 |
+|---|---|---|---|
+| `list` 只打印工具注册表（23 个 setup + doctor/keys/launch/launch-codex） | `cli/src/index.ts` · `main+7~+8` | ✅ 源码可证 | 无 list-models 分支，论文输出三列表（id/protocol/baseUrlSupport） |
+| 模型查询文案错误：UnknownModelError 提示 `list-models` | `cli/src/models.ts` · `resolveLaunchModel+7~+8` | ✅ 源码可证 | 这是一个未修复的文案问题 |
+| `--context-window` 支持 200k/1m 后缀 | `cli/src/models.ts` · `parseContextWindow+7~+8` | ✅ 源码可证 | `parse+44` 正则匹配 `\d+(?:\.\d+)?([km]?)`；tokens 计算含 1M 结尾 |
+| `--` 之后所有参数传给 launcher 子进程 | `cli/src/index.ts` · `ownArgs+3`, `cli/src/index.ts` · `parseArgs+31` | ✅ 源码可证 | `ownArgs` 拆前 `--`，之后全部进 `options.args`；`cli/src/index.ts` · `main+7~+8` 对非 launch 拒绝多余参数 |
+| provider key 三路来源（环境/stdin/TTY 交互） | `cli/src/index.ts` · `promptForKey+7~+8` | ✅ 源码可证 | 按顺序使用 `process.env.FREELLMAPI_PROVIDER_KEY?.trim() || (TTY ? '' : await readStdin()) || readline 交互` |
+| stdin 超时提示（1s） | `cli/src/index.ts` · `readStdin+0~+23`（1s 提示 unref） | ✅ 源码可证 | `hint.unref?.()` 在 1s 后使提示不可见，避免在非 TTY 的管道里无止尽等待 |
+| opencode-credential 自动同步 | `cli/src/index.ts` · `setup+7~+8`（opencode 同步尾段） + `opencode-credential.ts` | ✅ 源码可证 | setup-opencode 完成后调用 `credentialSyncNote(syncOpencodeCredential(...))`；依赖 node:sqlite |
+| config 合并四种格式与数组规则 | `renderFile` × 多函数 | ✅ 源码可证 | 各 merge_* 函数已一一代码核实 |
+| 配置落盘二阶段与并发保护 | `applyGeneratedFiles` × 三阶段 | ✅ 源码可证 | staging + committed + rollback 在 `applyGeneratedFiles` 中完整实现 |
+| doctor layer 优先级（managed-settings.d 逆序） | `managedSettingsPaths+110` | ✅ 源码可证 | `fs.readdirSync` 排序后再 `reverse()` 保证字母序最后者 mix 最后 |
+| doctor engineered verdict 含义 | `cli/src/doctor.ts` · `diagnose+0~+115`（verdict 判定链后半）。每 verdict 条件 | ✅ 源码可证 | 已成表 §2.3 记录每个 verdict 的触发条件与用户翻译 |
+| keys check 复核逻辑 | `cli/src/keys.ts` · `runKeys+0~+116`（check 分支复核） | ✅ 源码可证 | check 后重新 listKeys，依据 `lastHealthError` 与当前 status 判定 inconclusive |
+
+### 4.2 未核实项（源码/运行期）
+
+| 项 | 待核实方式 | 原因 |
+|---|---|---|
+| keys list 的模型计数精度（modelScope 过滤逻辑） | 运行 `freellmapi keys list` 观察模型数是否符合规则 | 静态无法确认 provider 实际返回的 `modelScope` 值 |
+| mergeJson/mergeYaml 在真实复杂文件下的边界反应 | 静态走读无法覆盖所有边界情况（嵌套深度、特殊字符、Unicode 等） | 需要真实文件测试 |
+| opencode credential 与真实 OpenCode 2.4 运行态的同步行为 | 运行 OpenCode + freellmapi setup-opencode + 手动改 key + 重启观察 | 运行期交互 |
+| doctor 时 `connected via @` 的 network delay | 整体健康检查前端未实现 | 属于 dashboard 层需求 |
+
+### 4.3 事实勘误（已回源码核实的矛盾）
+
+| 旧稿说法 | 新实现 | 原因与修正 |
+|---|---|---|
+| 「21 个 setup-* 子命令」 | 全局 23 个（+ zero + dyad），`setup-*-cursor/generic/cursor` 指向 guide 类生成器 | 注册表 `cli/src/tools.ts` · `metadata+0` 已更新，需重列 23 个（见 §1） |
+| `list` 命令说「打印模型列表」 | `list` 打印工具注册表，模型列表在 `keys list` 中通过计数展示 | 命令表与流程图需修正 |
+| `--model` 可用于 `keys` 命令 | 代码校验 `key`/`id` flags 仅限 `add`；`list/remove/test` 不接受 | §1 的互斥校验已反映 |
+| `launch` 默认注入 `ANTHROPIC_MODEL=auto` | launcher 必须「具体 id」，`resolveLaunchModel` 可只选可用模型 | 律：launcher 默认选具体 |
+
+
 
 ---
 
-## 9. 导航
-
-- 上级：[README](README.md)（四层学习路径）
-- 上游：[12-函数级走读-存储配置与请求入口](12-函数级走读-存储配置与请求入口.md)（CLI 打的 `/v1/models`、`/api/keys` 在服务端怎么接）
-- 平行前端：[13-仪表盘](13-仪表盘.md)
-- 下游：[15-桌面端](15-桌面端.md)、[16-多协议入口](16-多协议入口.md)（CLI 生成的配置最终打到哪些协议端点）、[18-模型与端点管理](18-模型与端点管理.md)、[19-认证与安全](19-认证与安全.md)（unified key 与 dashboard token 的服务端校验）、[21-后台探测与配额](21-后台探测与配额.md)（keys test 触发的健康检查）
-
----
-
-## 10. 术语表
+## 5. 术语速查表
 
 | 术语 | 人话解释 |
 |---|---|
-| CLI | Command-Line Interface，命令行工具；这里指 npm 包装出的 `freellmapi` 命令 |
-| bin | package.json 里声明的可执行入口，npm 安装时链接到 PATH |
-| roster | 模型名册；available roster=此刻能服务的，full roster=注册过的全部 |
-| degradedReason | 全量名册拉取失败时记录的降级原因；有它说明「未知模型」判定不再可靠 |
-| pinned model / pin | 用 `--model` 显式钉死本次使用的模型 id |
-| auto | 特殊模型 id，表示「让网关路由器逐请求挑最合适的模型」 |
-| fusion | 特殊模型 id，多模型扇出聚合；生成器默认值刻意避开它 |
-| GenerateContext | setup 传给生成器的上下文：url/key/profile/名册/homeDir/pinned id/探测到的客户端 |
-| guide 类生成器 | 不写文件、只打印配置指引的生成器（cursor、generic） |
-| JSONC | 允许注释和尾逗号的 JSON 方言；mergeJson 用 jsonc-parser 容错解析 |
-| ownedBy / union | JSON 数组合并规则：前者删掉字段全匹配的旧项再追加，后者保留旧项只补缺失 |
-| 标记块 | `# freellmapi:start` 到 `# freellmapi:end` 之间的生成内容，重跑 setup 时整段替换 |
-| 两阶段提交 | 先把所有文件读完合并完（任一失败全批中止），再统一写入 |
-| 原子写 | 先写临时文件再 rename 替换，读者不会看到半截文件 |
+| CLI | SourceReader 第 14 篇对象：npm 包 `freellmapi` 在工作区 `cli/` 下的命令行入口 |
+| bin | package.json 的 `bin.freellmapi` 字段，npm 安装后链接到 PATH |
+| roster | 模型名册：`available roster`（/v1/models?available=true，此刻能服务的）<br>`full roster`（/v1/models 不加参数，注册过的全部）；无全量 roster 则无法区分「未知模型」与「配额耗尽」 |
+| degradedReason | 全量 roster 拉取失败时记录的原因字符串，有值说明「未知模型」判定不再可靠 |
+| pinned model / pin | 通过 `--model` 显式指定本次使用的模型 id |
+| auto | 语法关键字，表示「让网关路由器逐请求挑最合适的模型」，（setup 生成器默认值，launcher 必须「具体 id」） |
+| fusion | 保留关键字，多模型扇出聚合；生成器默认值刻意避开它 |
+| GenerateContext | setup 传给生成器的上下文对象，包含 url/apiKey/profile/models/homeDir/requestedModelId/contextWindow/detectedClient/codexHome |
+| ToolDefinition | 由 metadata 生成的生成器描述类型，包含 id/name/category/configType/protocol/baseUrlSupport/command/docsUrl/generate 函数 |
+| guide 类生成器 | 不写文件只打印指引的生成器（dyad/cursor/generic），对应 `configType='guide'` |
+| JSONC | 允许注释和尾逗号的 JSON 方言，`mergeJson` 使用 jsonc-parser 容错解析 |
+| ownedBy / union | 数组合并规则：前者匹配所有字段则删旧项再追加；后者保留旧项值再补缺 |
+| 标记块 | `# freellmapi:start` 到 `# freellmapi:end` 之间的生成内容，re-run 时整段替换 |
+| 二阶段提交 | 先合并全部文件（plan），再逐个原子写入并备份；任一失败整批中止；已提交部分可安全回滚 |
+| 原子写 | 写临时文件再 `rename` 覆盖，保证写进程看到半截文件 |
 | dry-run | 只预览 diff 不真写盘 |
-| stdio inherit | 子进程直接共用父进程的终端输入输出 |
+| stdio inherit | 子进程直接共用父进程的 stdin/stdout/stderr |
 | SIGINT / SIGTERM | Ctrl-C 信号 / 终止信号；wrapper 忽略前者、转发后者 |
-| 128 + 信号号 | Unix 惯例：进程被信号杀死时 shell 看到的退出码 |
-| /livez | 网关存活探针端点，返回 status/version/uptime_s |
-| identified | doctor 探针术语：应答体三字段齐全，确认「是这个网关」而非同端口别的服务 |
-| shadowed | doctor verdict：你改的配置层被更高优先级的层压住没生效 |
-| degraded | doctor verdict：路由正确但网关自报不能服务 |
-| dashboard token | 仪表盘会话令牌（`FREELLMAPI_DASHBOARD_TOKEN`），keys 命令用它调 /api |
+| /livez | 网关存活探针端点，返回 `{status,version,uptime_s}` |
+| identified | doctor 探针术语：应答体同时有 status + version + uptime_s 且 status='ok' 时认为「是这个服务」 |
+| shadowed | doctor verdict：你改的配置层被更高优先级层压住没生效 |
+| degraded | doctor verdict：路由正确且身份确认，但网关自报不能服务 |
+| dashboard token | keys 命令用的 Bearer token（`FREELLMAPI_DASHBOARD_TOKEN`），非 unified API key |
 | unified API key | 网关对外统一密钥（`FREELLMAPI_API_KEY`），CLI 拉目录和 launch 注入用它 |
-| keyless provider | 不需要密钥的 provider（无鉴权网关），keys add 时不提示输入 |
+| keyless provider | 不需要密钥的 provider（配合无鉴权网门），keys add 时不提示输入 key |
 | inconclusive | keys check 术语：服务器保留了旧状态且有 lastHealthError，本次检查结果不可信 |
-| modelScope | 一把 provider key 被限定只服务哪些模型；list 的模型计数要尊重它 |
-| TTY | 交互式终端；非 TTY 时 promptForKey 拒绝提示输入，要求显式传 key |
-| cross-spawn | 跨平台 spawn 封装，Windows 上处理 pathext/引号差异 |
+| modelScope | 一把 provider key 被限定只服务哪些模型的过滤规则；list 的模型计数要尊重它 |
+| TTY | 交互式终端；非 TTY 时 `promptForKey` 拒绝交互提示 |
+| ownArgs | 本 CLI 自己解析的那段参数（`--` 分隔符之前），其余 `--` 之后全部传给儿子进程 |
+| unknownOption | launcher 命令允许的额外参数设置名字，其他命令会报错 |
+| contextWindow | 模型上下文 Token 数量；`auto` 在场时取池中多数模型能承载的窗口（`chosenContextWindow`） |
+| max_context_window | 模型最大的能处理的窗口（仅 auto 模型有该字段） |
+| LAYERS RESOLVERS | doctor 层解析注册表 keys：{'claude': claudeLayers, 'codex': codexLayers} |
+| STATUS OF | keys 状态过滤函数：仅输出 {'healthy','invalid','unknown','rate_limited','error'}，否则视作 unknown |
+| MODEL COUNT | keys list 的计数逻辑：enabled + 同 platform + key 模型过滤 + custom ids 过滤 |
+
+---
+
+## 源码索引（符号 → 文件，不给行号）
+
+| 符号 | 文件 |
+|---|---|
+| main / parseArgs / ownArgs / readStdin / promptForKey / recordStdin / validateProfile / parseTimeout / catalog / catalogs / resolvePinnedModel / help / setup / runChild / launchClaude / claudeLaunchEnv / codexArgs / launchCodex / runDoctor / list / isDirectExecution / unsupportedNodeVersion / LAUNCH_COMMANDS / unsupported | `cli/src/index.ts` |
+| resolveLaunchModel / defaultModelId / contextWindowOf / chosenContextWindow / parseContextWindow / UnknownModelError / ResolvedModel | `cli/src/models.ts` |
+| metadata / tools / getTool / primaryModel / catalogModels / contextWindow / outputLimit / claude / codex / cline / continueDev / aider / opencode / goose / qwen / roo / kilo / crush / dsh / mimo / atomcode / openclaw / hermes / pi / reasonix / zcode / zero / dyad / cursor / generic | `cli/src/tools.ts` |
+| renderFile / mergeJson / mergeJsonArray / mergeYamlDocument / mergeYaml / mergeContinueYaml / removeYamlKeys / continueModelLines / mergeMarked / markerPattern / mergeToml / mergeEnv / planGeneratedFile / applyGeneratedFiles / applyGeneratedFile / printDryRunDiff / ApplyResult / PlannedWrite / StagedWrite | `cli/src/config-files.ts` |
+| diagnose / probeGateway / claudeLayers / codexLayers / LAYER_RESOLVERS / DOCTOR_TOOLS / formatReport / exitCodeFor | `cli/src/doctor.ts` |
+| runKeys / keysHelp / gatewayRoot / modelCount / statusOf | `cli/src/keys.ts` |
+| detectChatGptClient / clientNotes / desktopAppPath / executableOnPath / DetectedClient | `cli/src/detect.ts` |
+| syncOpencodeCredential / credentialSyncNote / nodeSqliteOpener / opencodeDbPath / SqliteLike / OpenSqlite / PROVIDER_ID | `cli/src/opencode-credential.ts` |
+| ToolDefinition / GenerateContext / Generation / GeneratedFile / JsonArrayMerge / CatalogModel / ContextWindowChoice | `cli/src/types.ts` |
+
+---
+
+## 导航
+
+- 上级：[README](README.md)（四层学习路径）
+- 上游：[12-函数级走读-存储配置与请求入口](12-函数级走读-存储配置与请求入口.md)（CLI 打的 /v1/models、/api/keys 在服务端怎么接）
+- 平行前端：[13-仪表盘](13-仪表盘.md)
+- 下游：[15-桌面端](15-桌面端.md)、[16-多协议入口](16-多协议入口.md)（CLI 生成的配置最终打到哪些协议端点）、[18-模型与端点管理](18-模型与端点管理.md)、[19-认证与安全](19-认证与安全.md)（unified key 与 dashboard token 的服务端校验）、[21-后台探测与配额](21-后台探测与配额.md)（keys test 触发的健康检查）

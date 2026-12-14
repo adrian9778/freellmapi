@@ -1,6 +1,8 @@
 # 05 API 与接口设计
 
-> 第四层 · 接口契约。源码基准 `d219d9d6`，核对日期 2026-11-23。前置阅读：[04 核心模块与类关系](04-核心模块与类关系.md)。本篇只讲"门口"：请求从哪进、谁放行、清单有哪些、错误长什么样。协议转换的内部实现、认证攻防细节、管理面业务逻辑分别在后续篇章（16 多协议入口、19 认证与安全、18 模型与端点管理）展开，本篇不越层重复。
+> 基准：分支 `main` · 提交 `dc8228cd`（v0.16.72）· 核对日期 2026-12-14。第四层 · 接口契约。前置阅读：[04 核心模块与类关系](04-核心模块与类关系.md)。
+
+本篇只讲"门口"：请求从哪进、谁放行、清单有哪些、错误长什么样。协议转换的内部实现、认证攻防细节、管理面业务逻辑分别在后续篇章（16 多协议入口、19 认证与安全、18 模型与端点管理）展开，本篇不越层重复。
 
 ## 0 先用人话讲清楚
 
@@ -453,3 +455,16 @@ CLI：
 | 固定窗口限流 | 按 60 秒窗口计数的限流 | 实现简单但窗口边界可双倍突发；不是滑动窗口 |
 | Retry-After | 429/401 等响应里的等待秒数 | 客户端应遵守；来源有限流、锁定、节流、配额四种 |
 | AST 静态计数 | 用 TypeScript 解析器数源码结构 | 本篇 201 的口径；不是运行实例的路由表 dump |
+
+## 19 附录：本轮新增机制落点（d219d9d6 → dc8228cd）
+
+| 机制 | 对公开契约的影响 | 锚点 |
+|---|---|---|
+| `/v1` 前缀补全 | 客户端把 base URL 配到服务器根（无 `/v1`）也能命中 OpenAI 门；POST 裸基址 `/v1` 被改写到 `/v1/chat/completions`。客户端可见的行为变化：以前 404 的请求现在正常路由 | `server/src/middleware/missing-v1.ts` · `addMissingV1Prefix+0~+12` |
+| `/v1/v1` 重复前缀折叠 | 配置成 `/v1/v1` 的客户端不再 404；路径被折叠成单个 `/v1`（#1956） | `server/src/middleware/doubled-v1.ts` · `collapseDoubledV1Prefix+0~+5` |
+| attempt-trace | 每次尝试的记录从内存 `attemptLog` 变为循环结束后批量落库 `request_attempts` 表；仪表盘/账本可按尝试粒度查询 | `server/src/lib/fallback-loop.ts` · `runFallbackLoop+0~+19` |
+| model-egress | `RouteResult` 新增模型级 `egress` 出口；派发经 `withModelEgress` 生效，模型级出口优先于 key 级 `proxyUrl` | `server/src/lib/proxy.ts` · `withModelEgress+0~+2` |
+| sampling-params | 扩展采样字段（超参、上限策略）不再由各 provider 自行拼装，统一走共享模块 | `server/src/lib/sampling-params.ts` · `extendedBodyParams+0~+24` |
+| 幂等重放 | 幂等命中时直接回放已完成响应（对客户端透明，响应头不变）；claim 记录落 `idempotency_claims` | `server/src/services/idempotency.ts` · `lookupIdempotencyReplay+0~+28` |
+
+以上锚点全部经 `sr_tools.py offset` 对 `dc8228cd` 校验树逐个核实；运行期行为（真实客户端命中前缀补全、幂等重放时延）均 `[待运行验证]`。

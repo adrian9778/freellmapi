@@ -9,7 +9,7 @@
 >
 > **与既有文档的分工**：`../en/architecture/05-catalog-sync.md`（及 `docs/zh-cn/architecture/05-catalog-sync.md`）是按产品机制写的 deep-dive，偏「规则清单」；`../sourceReader/12-函数级走读-存储配置与请求入口.md` 是按函数拆的读法；`model调度算法.md` 讲目录写完之后**谁在消费这些表**。本篇按**数据落地的物理顺序**讲：一次 HTTP 往返 → 一行 settings → 七张表 → 运行时读取链。三者的出入（含 05 文档需要修的三处）见 §9。
 >
-> **版本与记法**：正文一律 `文件:行号`，绝对行号已于 2026-11-09 回工作树 `adrian`@`823c496b` 逐条复核（`applyCatalog:481` / `syncCatalog:1064` / `validateLicenseKey:1155` / `upsertModelOverrides:279` 等核心锚点均命中当前代码，67 处行号引用全部可解析）；原稿基准为 `c45fa7ef`（2026-10-28），期间目录同步核心文件未漂移。本机运行的网关是 `/Applications/FreeLLMAPI.app` v0.16.11（`app.asar` 构建于 10-27 12:19），**与工作树不是同一份代码**；凡是「只有旧构建才会这样」的观察，正文里单独标注。实测全部为**只读**：`sqlite3 -readonly`、日志 grep、`grep -a` 打 asar，日期 2026-10-28，实例是桌面版默认数据目录（§2.4）；本轮未连接运行实例，运行期数字按当时日期保留。
+> **版本与记法**：正文行号以撰写时工作树为准（原稿 `c45fa7ef`，2026-10-28；2026-11-09 复核于 `823c496b`）。**本轮（2026-12-14）已对齐 `dc8228cd`（v0.16.72）**：核心锚点现值为 `syncCatalog+0`=1167、`applyCatalog+0`=531、`applyCatalogInner+0`=572 附近、`validateLicenseKey+0`=1266、`catalogBaseUrl+0`=77、`catalogFetch+0`=108、`setCatalogFallbackFetch+0`=93、`MIN_CATALOG_VERSION+0`=58、`SETTING_LICENSE_KEY+0`=69（均在 `server/src/services/catalog-sync.ts`）；正文内的裸 `文件:行号` 是**历史实测快照**，跨版本阅读以这些符号锚点为准。本机运行的网关是 `/Applications/FreeLLMAPI.app` v0.16.11（`app.asar` 构建于 10-27 12:19），**与工作树不是同一份代码**；凡是「只有旧构建才会这样」的观察，正文里单独标注。实测全部为**只读**：`sqlite3 -readonly`、日志 grep、`grep -a` 打 asar，日期 2026-10-28，实例是桌面版默认数据目录（§2.4）；本轮未连接运行实例，运行期数字按当时日期保留。
 
 ---
 
@@ -569,6 +569,19 @@ grep -ac -- "catalogShapeProblems" /Applications/FreeLLMAPI.app/Contents/Resourc
 | `desktop/src/main.ts` / `desktop/src/server-host.ts` | userData 与 dbPath / `initDb` + `startCatalogSync` | 21-22, 258 / 132, 156 |
 | `server/src/lib/scheduler.ts` | `NodeScheduler.every/after` | 1-16 |
 | `server/src/lib/env-drift.ts` | 三个未文档化 CATALOG_* 变量 | 16-18 |
+
+---
+
+## 10bis. 本轮对齐（`d219d9d6` → `dc8228cd`，2026-12-14，代码级核实）
+
+本轮上游对目录同步本身的改动集中在**能力字段、体积上限、specialist 入库、custom 凭证**四件事：
+
+1. **目录体上限 2 MB → 10 MB**（#1975/#488）：`DEFAULT_MAX_CATALOG_BYTES+0`=23、`MAX_CATALOG_BYTES+0`=24（别名）（`server/src/services/model-discovery.ts`）现值 10×1024×1024，可经环境 `CUSTOM_MODEL_CATALOG_MAX_MB` 调（`getMaxCatalogBytes+0`=26）；§0「本机 1.3 MB」的实测值仍在限内，但历史正文里「2 MB 上限」的说法按此更新。
+2. **能力字段可空**（#2260）：`supports_vision`/`supports_tools` 从恒 0/1 变为可 `null`——`applyCatalogInner` 的 upsert（566、577 行附近）写 `@supportsVision/@supportsTools`，行类型 `supportsTools?: boolean | null`（165 行）；取值经 `server/src/lib/model-capabilities.ts` · `resolveCatalogCapabilities+0` 按厂商文档逐平台补齐，显式 `false` 恒 `false`。下游读侧按「`null`=未知，不据此排除」处理。
+3. **specialist 判定平台化 + toolcall 决策模型跳过**（#2260）：入库跳过条件变为 `specialistTask(...) || isToolcallDecision(platform, modelId) || platform === 'custom' || !hasProvider(...)`（catalog-sync.ts 674 行附近）；`isToolcallDecision+0`（`server/src/lib/specialist-ids.ts`）仅匹配 `openrouter|kilo` 的 `scaledown/toolcall:free`。§4 的「六条写入流」统计口径不变，但 **skipped 计数会多出 toolcall 决策模型**这一类。
+4. **custom 凭证与 touch 语义**（#2271/#2207，18 篇详述，与本篇 §4「裁决」表交叉）：新增 `customEndpointSecrets+0`=56（`server/src/services/custom-endpoint.ts`，导出哨兵 `NO_KEY`）；`touch` 更新不再改 `label`（改名走 `PATCH /api/keys/:id`）。
+
+以上均已落 `docs/sourceReader/18-模型与端点管理.md` 的对应小节与附录；本篇保留作主题纵深阅读，冲突处以 18 篇与本节为准。
 
 ---
 
