@@ -1,7 +1,9 @@
 import type { ModelListRow } from '@freellmapi/shared/types.js';
-import { getDb } from '../db/index.js';
+import { getDb, getSetting, setSetting } from '../db/index.js';
 import { isUnifyEnabled, getModelGroups } from './model-groups.js';
 import { CONTEXT_WINDOW_SAFETY_FACTOR, hasUsableKeyForModel, resolveRoutingChain, routableKeyIdsForModel } from './router.js';
+import { retiredUpstreamSwitchedOffSql } from './model-state.js';
+import { getActiveProfileId } from './profile-models.js';
 import { passesContextWindowFloor } from '../lib/min-context-window.js';
 
 // Shared catalog-listing logic behind both the OpenAI `GET /v1/models` and the
@@ -26,14 +28,19 @@ export interface NormalizedModel {
   // image request to a vision-capable member). Feeds /v1/codex/models.
   supportsVision: boolean;
   // Dynamic execution status for agents: `ready` (a key can serve it right
-  // now), `needsKey` (disabled, or no enabled key matches it — available=0's
+  // now), `needsKey` (no enabled key matches it — available=0's
   // breakdown), or `exhausted` (keys exist but every one is currently blocked,
   // so a request would fail immediately).
   executionStatus: 'ready' | 'needsKey' | 'exhausted';
+  // The `models` rows behind this entry (group members under unify, the one
+  // representative row otherwise). Lets a caller re-check readiness against a
+  // gate the status above does not apply (see readyNowFilter).
+  dbIds: number[];
 }
 
 export interface ModelListing {
-  // Full catalog, sorted usable-first; callers apply their own `available` filter.
+  // Every routable catalog entry (enabled, not retired upstream with its switch
+  // off), sorted usable-first; callers apply their own `available` filter.
   models: NormalizedModel[];
   // Honest ceiling for the virtual "auto" model: the largest context window
   // among models that can serve a request right now (null when nothing is
@@ -41,13 +48,77 @@ export interface ModelListing {
   autoContextWindow: number | null;
 }
 
+// #2051: a dashboard switch that makes a bare GET /v1/models (no filter in
+// the query) list only what can take a request right now. Clients such as Open
+// WebUI fetch the list with no query parameters and cannot ask for
+// `?execution_status=ready` themselves, so without it their picker keeps
+// offering models whose keys are all on cooldown. Off by default: the full
+// catalog (#289) stays the default for new installations.
+export const MODELS_READY_ONLY_SETTING = 'models_ready_only_default';
+
+export function isModelsReadyOnlyDefault(): boolean {
+  return getSetting(MODELS_READY_ONLY_SETTING) === '1';
+}
+
+export function setModelsReadyOnlyDefault(on: boolean): boolean {
+  setSetting(MODELS_READY_ONLY_SETTING, on ? '1' : '0');
+  return isModelsReadyOnlyDefault();
+}
+
+// Every query parameter GET /v1/models reads as a model filter. When a request
+// names any of them, it chose its own filter and the stored default stays out
+// of the way: `?execution_status=all` (or any value that is not a status) is
+// the explicit way to ask for the full catalog with the switch on.
+const LISTING_FILTER_PARAMS = ['execution_status', 'available', 'connected', 'ready'] as const;
+
+export function wantsReadyOnlyListing(query: Record<string, unknown>): boolean {
+  if (LISTING_FILTER_PARAMS.some(param => query[param] !== undefined)) return false;
+  return isModelsReadyOnlyDefault();
+}
+
+/**
+ * Readiness exactly as the router sees it, for the ready-only default (#2051).
+ * Returns `isReady(entry)` for catalog entries and `chainReady(chain)` for the
+ * router entries (`auto`, `fusion`, `auto:<chain>`), with per-model results
+ * cached for the duration of one listing.
+ *
+ * Beyond `executionStatus === 'ready'`, a catalog entry also needs a member
+ * that is not retired upstream with its switch off: the row stays enabled so
+ * the dashboard can show its "Retired" badge, but no selector will dispatch to
+ * it (retiredUpstreamSwitchedOffSql), so listing it as ready would offer a
+ * model every request to which falls through to something else.
+ */
+export function readyNowFilter(): {
+  isReady: (entry: NormalizedModel) => boolean;
+  chainReady: (chain: ReadonlyArray<{ model_db_id: number; enabled: number | boolean }>) => boolean;
+} {
+  const db = getDb();
+  const retired = new Set((db.prepare(`
+    SELECT m.id FROM models m
+    WHERE m.enabled = 1 AND ${retiredUpstreamSwitchedOffSql(getActiveProfileId(db))}
+  `).all() as { id: number }[]).map(row => row.id));
+  const cache = new Map<number, boolean>();
+  const modelReady = (id: number): boolean => {
+    let ready = cache.get(id);
+    if (ready === undefined) {
+      ready = !retired.has(id) && hasUsableKeyForModel(id);
+      cache.set(id, ready);
+    }
+    return ready;
+  };
+  return {
+    isReady: entry => entry.executionStatus === 'ready'
+      && (entry.dbIds.every(id => !retired.has(id)) || entry.dbIds.some(modelReady)),
+    chainReady: chain => chain.some(entry => !!entry.enabled && modelReady(entry.model_db_id)),
+  };
+}
+
 // `ready` — at least one key could actually serve a request for this model
 // right now: enabled, healthy or never probed (probing is lazy, so an unprobed
 // key counts as usable), not scoped away from the model (#657), not on
 // cooldown, and inside its rate and token windows. `exhausted` — keys match
 // the model but every one of them is currently blocked, so a request would
-// fail straight away. `needsKey` — nothing matches it at all, or the model is
-// disabled.
+// fail straight away. `needsKey` — no key matches it at all.
 //
 // The gates are the router's own (hasOtherUsableKey), deliberately rather than
 // a second reading of api_keys.status: a live 429 never writes that column, it
@@ -121,50 +192,76 @@ export function autoMaxContextWindow(): number | null {
   return best;
 }
 
+/**
+ * SQL condition, true for a `models` row (aliased `m`) that an explicit model
+ * request can be dispatched to: enabled in the catalog and not retired
+ * upstream with its switch still off. These are the exact gates the router
+ * applies when a client names a model or a unify group
+ * (resolveModelGroupCandidates, getModelChainRow). The chain's own on/off
+ * switch is deliberately not part of it: turning a model off in the auto chain
+ * leaves it reachable by name, so it stays listed.
+ */
+function routableModelSql(profileId: number | null): string {
+  return `(m.enabled = 1 AND NOT ${retiredUpstreamSwitchedOffSql(profileId)})`;
+}
+
 export function buildModelListing(): ModelListing {
+  const db = getDb();
+  const routable = routableModelSql(getActiveProfileId(db));
   const availableExpr = `
-    (CASE WHEN m.enabled = 1 AND EXISTS (
+    (CASE WHEN ${routable} AND EXISTS (
         SELECT 1 FROM api_keys k
         WHERE k.platform = m.platform
           AND k.enabled = 1
           AND (m.key_id IS NULL OR k.id = m.key_id)
       ) THEN 1 ELSE 0 END)`;
-  const db = getDb();
 
   let allListed: NormalizedModel[];
 
+  // #2376: only rows the router can dispatch to are listed. A disabled row (or
+  // one retired upstream with its switch off) cannot serve a request, so
+  // advertising it, even with available=false, offered clients such as Claude
+  // Code, Cline and Open WebUI ids that always fail. A model with no key is
+  // still listed (available=false, unavailable_reason 'no_key'): adding a key
+  // makes it servable without any other change.
   if (isUnifyEnabled()) {
     // Unify ON: one entry per logical model group. Pull per-row availability +
-    // context keyed by db id, then aggregate over each group's members.
+    // context keyed by db id, then aggregate over each group's routable
+    // members. A disabled member is invisible to the router's group pin, so it
+    // must not lend the entry its window, capabilities or readiness either.
     type AvailRow = { id: number; platform: string; intelligence_rank: number; context_window: number | null; enabled: number; available: number; supports_tools: number; supports_vision: number };
     const rows = db.prepare(`
       SELECT m.id, m.platform, m.intelligence_rank, m.context_window, m.supports_tools, m.supports_vision,
              m.enabled AS enabled, ${availableExpr} AS available
       FROM models m
+      WHERE ${routable}
     `).all() as AvailRow[];
     const byId = new Map(rows.map(r => [r.id, r]));
-    allListed = getModelGroups().map(g => {
+    allListed = [];
+    for (const g of getModelGroups()) {
       const infos = g.members.map(m => byId.get(m.model_db_id)).filter(Boolean) as AvailRow[];
+      if (infos.length === 0) continue; // every member disabled or retired: nothing to route to
       const available = infos.some(i => i.available === 1) ? 1 : 0;
-      return {
+      allListed.push({
         id: g.canonicalId,
         name: g.groupLabel,
         ownedBy: 'freellmapi',
         available,
-        enabled: infos.some(i => i.enabled === 1) ? 1 : 0,
+        enabled: 1,
         contextWindow: advertisedContextWindow(servableContextWindow(infos.map(i => i.context_window))),
-        intel: infos.length ? Math.min(...infos.map(i => i.intelligence_rank)) : Number.MAX_SAFE_INTEGER,
+        intel: Math.min(...infos.map(i => i.intelligence_rank)),
         platforms: [...new Set(infos.map(i => i.platform))],
         supportsTools: infos.some(i => i.supports_tools === 1),
         supportsVision: infos.some(i => i.supports_vision === 1),
-        // A group is ready when ANY member can serve it — that is exactly the
-        // choice the router has when it dispatches the group.
-        executionStatus: executionStatusFor(g.members.map(m => m.model_db_id), available),
-      };
-    });
+        // A group is ready when ANY routable member can serve it — that is
+        // exactly the choice the router has when it dispatches the group.
+        executionStatus: executionStatusFor(infos.map(i => i.id), available),
+        dbIds: infos.map(i => i.id),
+      });
+    }
   } else {
     // Unify OFF: one entry per model_id (dedup picks the available, smartest
-    // representative row).
+    // representative row among the routable ones).
     const models = db.prepare(`
       SELECT platform, model_id, display_name, context_window, enabled, available, intelligence_rank, id, supports_tools, supports_vision
       FROM (
@@ -176,6 +273,7 @@ export function buildModelListing(): ModelListing {
                  ORDER BY ${availableExpr} DESC, m.intelligence_rank ASC, m.id ASC
                ) AS rn
         FROM models m
+        WHERE ${routable}
       )
       WHERE rn = 1
     `).all() as (ModelListRow & { intelligence_rank: number; id: number; supports_tools: number; supports_vision: number })[];
@@ -187,6 +285,7 @@ export function buildModelListing(): ModelListing {
       supportsTools: m.supports_tools === 1,
       supportsVision: m.supports_vision === 1,
       executionStatus: executionStatusFor([m.id], m.available),
+      dbIds: [m.id],
     }));
   }
 

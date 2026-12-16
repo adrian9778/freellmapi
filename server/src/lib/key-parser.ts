@@ -76,6 +76,7 @@ export const PREFIX_MAP: Record<string, string> = {
   MOONMATH_: 'zro',
   NOVAI_: 'novai',
   APIFY_: 'apify',
+  HFSPACES_: 'hfspaces',
   VAROSITY_: 'varosity',
   RIME_: 'rime',
   TYPECAST_: 'typecast',
@@ -83,6 +84,11 @@ export const PREFIX_MAP: Record<string, string> = {
   SILVR_: 'silvr',
   FREETTS_: 'freetts',
   FREE_TTS_: 'freetts',
+  VOIDAI_: 'voidai',
+  MEGANOVA_: 'meganova',
+  KADO_: 'kado',
+  MUNITO_: 'munito',
+  MUNITOAI_: 'munito',
   FREEINFERENCE_: 'freeinference',
   FREEMODEL_: 'freemodel',
   GOOGLE_: 'google',
@@ -227,6 +233,9 @@ export const AUTH_JSON_PROVIDER_MAP: Record<string, string> = {
   'api.apify.com': 'apify',
   varosity: 'varosity',
   speechflow: 'speechflow',
+  cloudinary: 'cloudinary',
+  nyckel: 'nyckel',
+  sttai: 'sttai',
   meldport: 'meldport',
   'meldport.com': 'meldport',
   rime: 'rime',
@@ -241,6 +250,15 @@ export const AUTH_JSON_PROVIDER_MAP: Record<string, string> = {
   'freetts.org': 'freetts',
   'varosity.ai': 'varosity',
   freeinference: 'freeinference',
+  voidai: 'voidai',
+  'voidai.app': 'voidai',
+  meganova: 'meganova',
+  kado: 'kado',
+  'kado.so': 'kado',
+  munito: 'munito',
+  munitoai: 'munito',
+  'munito.ai': 'munito',
+  'meganova.ai': 'meganova',
   'freeinference.org': 'freeinference',
   freemodel: 'freemodel',
   'freemodel.in': 'freemodel',
@@ -849,7 +867,7 @@ function toParsedKeys(pairs: KeyPair[]): ParseResult {
     const value = project && /^JAMAI_(API_KEY|PAT|KEY)$/i.test(key) && !rawValue.includes(':')
       ? `${project}:${rawValue.trim()}` : rawValue;
     const prefix = extractPrefix(key);
-    const platform = statedPlatform ?? (/^SPEECHFLOW_(API_)?KEY$/i.test(key) ? 'speechflow' : detectPlatform(prefix));
+    const platform = statedPlatform ?? (/^CLOUDINARY_URL$/i.test(key) ? 'cloudinary' : /^NYCKEL_(API_)?KEY$/i.test(key) ? 'nyckel' : /^SPEECHFLOW_(API_)?KEY$/i.test(key) ? 'speechflow' : detectPlatform(prefix));
     // The name before `=` becomes the stored label (splitRawKey in the import
     // route). Formats that carry a display name — export JSON and CSV column 3
     // — use it here, exactly as parseExportJson does, so an export/import

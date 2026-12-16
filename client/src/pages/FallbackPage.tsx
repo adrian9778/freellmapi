@@ -41,6 +41,7 @@ import { CustomWeightsPopover } from '@/components/custom-weights-popover'
 import { EmptyState } from '@/components/empty-state'
 import { GettingStarted } from '@/components/getting-started'
 import { GroupHeaderCells, ModelTableHead, SortableGroupRow } from '@/components/model-table'
+import { useModelOnSort } from '@/lib/model-sort'
 import { TableSkeleton } from '@/components/ui/skeleton'
 import { TokenUsageBar } from '@/components/token-usage-bar'
 import { PageHeader } from '@/components/page-header'
@@ -173,9 +174,12 @@ export default function FallbackPage() {
     [rateLimitUsage],
   )
 
+  // Pinned to the chain the edits were made against (?profile=), like the
+  // switches below: if another tab or the API activates a different chain while
+  // this page is open, Save must not write this chain's order into that one.
   const saveMutation = useMutation({
-    mutationFn: (data: { modelDbId: number; priority: number; enabled: boolean }[]) =>
-      apiFetch('/api/fallback', { method: 'PUT', body: JSON.stringify(data) }),
+    mutationFn: ({ profileId, items }: { profileId: number | null; items: { modelDbId: number; priority: number; enabled: boolean }[] }) =>
+      apiFetch(profileId != null ? `/api/fallback?profile=${profileId}` : '/api/fallback', { method: 'PUT', body: JSON.stringify(items) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fallback'] })
       setLocalEntries(null)
@@ -233,6 +237,15 @@ export default function FallbackPage() {
   })
 
   const strategy: RoutingStrategy = routing?.strategy ?? 'balanced'
+  // PUT /fallback/routing needs the strategy with every option change. Until
+  // the routing query has answered, the only value at hand is the 'balanced'
+  // placeholder above, and sending it would reset the real strategy (#2384).
+  // So the option controls wait for the real one.
+  const routingLoaded = routing !== undefined
+  const saveOption = (option: Omit<Parameters<typeof strategyMutation.mutate>[0], 'strategy'>) => {
+    if (!routing) return
+    strategyMutation.mutate({ strategy: routing.strategy, ...option })
+  }
   const keySelection: KeySelectionStrategy = routing?.keySelectionStrategy ?? 'auto'
   const isManual = strategy === 'priority'
 
@@ -264,7 +277,10 @@ export default function FallbackPage() {
   )
 
   function handleSave() {
-    saveMutation.mutate(allEntries.map(e => ({ modelDbId: e.modelDbId, priority: e.priority, enabled: e.enabled })))
+    saveMutation.mutate({
+      profileId: staged?.profileId ?? activeProfileId,
+      items: allEntries.map(e => ({ modelDbId: e.modelDbId, priority: e.priority, enabled: e.enabled })),
+    })
   }
 
   function toggleOptions() {
@@ -295,13 +311,17 @@ export default function FallbackPage() {
     if (query && !groupMatchesQuery(g, query)) return false
     return true
   }), [orderedGroups, filterVision, filterTools, minContext, query])
-  const draggable = isManual && !filtersActive
+  // Sorting by the On column (#2162) only reorders the view: ranks and the
+  // saved chain are untouched. Like filtering, it turns drag-to-reorder off,
+  // since dragging within a re-sorted list would not map onto the chain.
+  const { sort: modelSort, toggle: toggleModelSort, sorted: sortedGroups } = useModelOnSort(orderedGroups, visibleGroups)
+  const draggable = isManual && !filtersActive && !modelSort
 
   // Progressive rendering: grow the row budget whenever the sentinel below the
   // table scrolls near the viewport (drag autoscroll extends it too).
   const [renderLimit, setRenderLimit] = useState(RENDER_CHUNK)
-  const renderedGroups = visibleGroups.slice(0, renderLimit)
-  const hasMoreRows = visibleGroups.length > renderLimit
+  const renderedGroups = sortedGroups.slice(0, renderLimit)
+  const hasMoreRows = sortedGroups.length > renderLimit
   const sentinelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!hasMoreRows) return
@@ -504,8 +524,8 @@ export default function FallbackPage() {
                 <span>{t('strategies.keySelection')}</span>
                 <select
                   value={keySelection}
-                  disabled={strategyMutation.isPending}
-                  onChange={e => strategyMutation.mutate({ strategy, keySelectionStrategy: e.target.value as KeySelectionStrategy })}
+                  disabled={strategyMutation.isPending || !routingLoaded}
+                  onChange={e => saveOption({ keySelectionStrategy: e.target.value as KeySelectionStrategy })}
                   className="rounded-lg border bg-background px-2 py-1.5 text-xs text-foreground"
                 >
                   <option value="auto">{t('strategies.keySelectionAuto')}</option>
@@ -517,16 +537,17 @@ export default function FallbackPage() {
                 </Tooltip>
               </label>
 
-              {/* Cooldown ceiling (#952). Caps the router's OWN bench guesses
-                  (escalation ladder, 402/403 day benches); provider-stated
-                  retry times are never shortened. Shown in every mode: the
-                  ladder runs regardless of how models are ranked. */}
+              {/* Cooldown ceiling (#952). Caps the router's OWN rate-limit
+                  bench guesses (the escalation ladder); provider-stated retry
+                  times and the 402/403 day benches are never shortened
+                  (#2400). Shown in every mode: the ladder runs regardless of
+                  how models are ranked. */}
               <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                 <span>{t('strategies.cooldownCeiling')}</span>
                 <select
                   value={routing?.cooldownCeilingMs == null ? '' : String(routing.cooldownCeilingMs)}
-                  disabled={strategyMutation.isPending}
-                  onChange={e => strategyMutation.mutate({ strategy, cooldownCeilingMs: e.target.value === '' ? null : Number(e.target.value) })}
+                  disabled={strategyMutation.isPending || !routingLoaded}
+                  onChange={e => saveOption({ cooldownCeilingMs: e.target.value === '' ? null : Number(e.target.value) })}
                   className="rounded-lg border bg-background px-2 py-1.5 text-xs text-foreground"
                 >
                   <option value="">{t('strategies.cooldownCeilingDefault')}</option>
@@ -548,8 +569,8 @@ export default function FallbackPage() {
                   <input
                     type="checkbox"
                     checked={routing?.exploreEnabled ?? false}
-                    disabled={strategyMutation.isPending}
-                    onChange={e => strategyMutation.mutate({ strategy, exploreEnabled: e.target.checked })}
+                    disabled={strategyMutation.isPending || !routingLoaded}
+                    onChange={e => saveOption({ exploreEnabled: e.target.checked })}
                     className="size-3.5 accent-foreground"
                   />
                   <span>{t('strategies.explore')}</span>
@@ -568,7 +589,7 @@ export default function FallbackPage() {
                   routing={routing}
                   strategy={strategy}
                   saving={strategyMutation.isPending}
-                  onSave={p => strategyMutation.mutate({ strategy, ...p })}
+                  onSave={p => saveOption(p)}
                 />
               )}
 
@@ -698,38 +719,37 @@ export default function FallbackPage() {
                   <Button variant="outline" size="sm" onClick={clearFilters}>{t('models.clearFilters')}</Button>
                 }
               />
-            ) : draggable ? (
+            ) : (
+              // One wrapper for both modes: the header stays mounted when the On
+              // sort flips `draggable`, so keyboard focus stays on its button.
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleGroupedDragEnd}>
                 <div className="rounded-2xl border overflow-x-auto">
                   <table className="w-full text-sm">
-                    <ModelTableHead />
-                    <SortableContext items={renderedGroups.map(g => `grp:${g.key}`)} strategy={verticalListSortingStrategy}>
+                    <ModelTableHead sort={modelSort} onToggleSort={toggleModelSort} />
+                    {draggable ? (
+                      <SortableContext items={renderedGroups.map(g => `grp:${g.key}`)} strategy={verticalListSortingStrategy}>
+                        <tbody>
+                          {renderedGroups.map(g => (
+                            <SortableGroupRow key={g.key} group={g} rank={rankByKey.get(g.key) ?? 0} editableRank onMoveRank={r => handleMoveGroupRank(g.key, r)} onToggleGroup={handleGroupToggle} allRows={rows} rateUsage={rateUsageByModel} />
+                          ))}
+                        </tbody>
+                      </SortableContext>
+                    ) : (
                       <tbody>
                         {renderedGroups.map(g => (
-                          <SortableGroupRow key={g.key} group={g} rank={rankByKey.get(g.key) ?? 0} editableRank onMoveRank={r => handleMoveGroupRank(g.key, r)} onToggleGroup={handleGroupToggle} allRows={rows} rateUsage={rateUsageByModel} />
+                          <tr
+                            key={g.key}
+                            onClick={() => navigate(`/models/chat/${encodeURIComponent(g.members[0].canonicalId ?? g.members[0].modelId)}`)}
+                            className={`group/row border-b last:border-0 cursor-pointer transition-colors hover:[&>td]:bg-muted/50 [&>td:first-child]:rounded-l-lg [&>td:last-child]:rounded-r-lg ${g.members.some(m => m.enabled) ? (isGroupDepleted(g.members, rateUsageByModel) ? 'opacity-60' : '') : 'opacity-50'}`}
+                          >
+                            <GroupHeaderCells group={g} rank={rankByKey.get(g.key) ?? 0} onToggleGroup={handleGroupToggle} allRows={rows} rateUsage={rateUsageByModel} />
+                          </tr>
                         ))}
                       </tbody>
-                    </SortableContext>
+                    )}
                   </table>
                 </div>
               </DndContext>
-            ) : (
-              <div className="rounded-2xl border overflow-x-auto">
-                <table className="w-full text-sm">
-                  <ModelTableHead />
-                  <tbody>
-                    {renderedGroups.map(g => (
-                      <tr
-                        key={g.key}
-                        onClick={() => navigate(`/models/chat/${encodeURIComponent(g.members[0].canonicalId ?? g.members[0].modelId)}`)}
-                        className={`group/row border-b last:border-0 cursor-pointer transition-colors hover:[&>td]:bg-muted/50 [&>td:first-child]:rounded-l-lg [&>td:last-child]:rounded-r-lg ${g.members.some(m => m.enabled) ? (isGroupDepleted(g.members, rateUsageByModel) ? 'opacity-60' : '') : 'opacity-50'}`}
-                      >
-                        <GroupHeaderCells group={g} rank={rankByKey.get(g.key) ?? 0} onToggleGroup={handleGroupToggle} allRows={rows} rateUsage={rateUsageByModel} />
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             )}
 
             {/* Invisible sentinel: when it nears the viewport the next row chunk

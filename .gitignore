@@ -28,3 +28,6 @@ monetization/
 
 .codegraph
 .progress
+
+# Personal Claude Code settings (see CONTRIBUTING.md)
+.claude/settings.local.json

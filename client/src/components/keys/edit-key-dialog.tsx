@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { X } from 'lucide-react'
 import type { ApiKey } from '../../../../shared/types'
 import { useI18n } from '@/i18n'
-import { PLATFORMS } from './shared'
+import { PLATFORMS, SpecialistKeyHelp } from './shared'
 import { GroupLabelField } from './group-label-field'
 import { capUsage } from './cap-usage'
 
@@ -211,6 +211,7 @@ export function EditKeyDialog({
                 <code className="font-mono text-[11px] text-muted-foreground">{apiKey.maskedKey}</code>
               )}
             </div>
+            <SpecialistKeyHelp platform={apiKey.platform} />
             {needsAccountId && (
               <Input
                 value={accountId}
@@ -232,7 +233,7 @@ export function EditKeyDialog({
             />
             {attempted && <FieldError error={credentialError} />}
             <p className="text-[11px] text-muted-foreground">
-              {apiKey.keyless ? t('keys.keyOptionalHint') : t('keys.editCredentialHint')}
+              {apiKey.platform === 'hfspaces' ? t('keys.spacesTokenHint') : apiKey.keyless ? t('keys.keyOptionalHint') : t('keys.editCredentialHint')}
             </p>
           </div>
 

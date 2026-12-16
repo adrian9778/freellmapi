@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { keysRouter } from './routes/keys.js';
 import { clientProfilesRouter } from './routes/client-profiles.js';
-import { conversationsRouter } from './routes/conversations.js';
+import { CONVERSATION_BODY_LIMIT, conversationsRouter } from './routes/conversations.js';
 import { logsRouter } from './routes/logs.js';
 import { modelsRouter } from './routes/models.js';
 import { proxyRouter } from './routes/proxy.js';
@@ -49,6 +49,7 @@ const REVEAL_RATE_LIMIT_RPM = 60;
 const REVEAL_PATH_RE = /^\/[^/]+\/reveal\/?$/;
 import { errorHandler } from './middleware/errorHandler.js';
 import { collapseDoubledV1Prefix } from './middleware/doubled-v1.js';
+import { addMissingV1Prefix } from './middleware/missing-v1.js';
 import { clientContextMiddleware } from './lib/client-context.js';
 import type { Config } from './lib/config.js';
 import { loadConfig } from './lib/config.js';
@@ -165,7 +166,7 @@ export function createApp(config?: Config) {
         // so editing that script fails the suite instead of silently breaking it.
         scriptSrc: ["'self'", INLINE_BOOTSTRAP_SHA],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:"],
+        imgSrc: ["'self'", "data:", "blob:"],
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         formAction: ["'self'"],
@@ -213,6 +214,9 @@ export function createApp(config?: Config) {
   // it, so the request gets the same body limits, rate limiting and auth as
   // the canonical path.
   app.use(collapseDoubledV1Prefix);
+  // The opposite slip (#1913): an OpenAI client given the bare origin as its
+  // base URL calls `/models` and `/chat/completions` with no `/v1`.
+  app.use(addMissingV1Prefix);
   app.use(cors({
     origin(origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) {
       callback(null, !origin || allowedCorsOrigins.has(origin));
@@ -245,7 +249,12 @@ export function createApp(config?: Config) {
     ['/v1', '/v1beta', '/mcp', '/api/chat', '/api/generate', '/api/embed', '/api/embeddings'],
     express.json({ limit: cfg.requestBodyLimitBytes }),
   );
-  app.use(express.json({ limit: '10mb' }));
+  // Playground saves can carry new screenshots inline next to the transcript;
+  // the router moves them into their own table (routes/conversations.ts). Their
+  // larger body limit is parsed only after requireAuth (see the mount below),
+  // so an unauthenticated caller can never make the server buffer 50 MB.
+  const defaultJson = express.json({ limit: '10mb' });
+  app.use((req, res, next) => (req.path.startsWith('/api/conversations') ? next() : defaultJson(req, res, next)));
 
   // Caller identity (IP + User-Agent) for request analytics, carried in
   // AsyncLocalStorage so logRequest() can read it from any depth.
@@ -309,7 +318,7 @@ export function createApp(config?: Config) {
   app.use('/api/client-profiles', requireAuth, clientProfilesRouter);
   // Saved Playground transcripts (the chat sidebar). Dashboard-session gated
   // like every other admin route; the unified /v1 key does not open it.
-  app.use('/api/conversations', requireAuth, conversationsRouter);
+  app.use('/api/conversations', requireAuth, express.json({ limit: CONVERSATION_BODY_LIMIT }), conversationsRouter);
   // Server logs for the dashboard viewer. Dashboard-session gated like the rest
   // of /api — these lines name providers, models and key ids, so the unified
   // /v1 key must not open them.

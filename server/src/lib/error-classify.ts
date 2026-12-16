@@ -390,7 +390,14 @@ export function isAbortLikeError(err: any): boolean {
 //     could exhaust into a client-blaming 400 "rejected the request as invalid".
 //     Generic auth wording (unauthorized etc.) stays excluded on a 400 so
 //     ordinary payload rejections never classify as key-auth.
-//   - any other status → not key-auth (e.g. a 403 stays model-forbidden).
+//   - 403 → key-auth ONLY when the body says the KEY itself is invalid
+//     ("Invalid API key", invalid_api_key, "Incorrect API key"). Some relays
+//     answer a bad key with 403 (LLMTR: `403 {"type":"auth_error","message":
+//     "Invalid API key"}`); read as model-forbidden, that skipped the model for
+//     the request and gave it a day-long tier bench, so a sibling key on the
+//     same model was never tried. Any other 403 (forbidden, a tier or plan
+//     gate, a suspended account, an empty wallet) keeps its own handling.
+//   - any other status → not key-auth.
 //   - no status at all → key-specific OR generic auth substrings.
 export function isKeyAuthError(err: any): boolean {
   const status = typeof err?.status === 'number' ? err.status : 0;
@@ -400,13 +407,15 @@ export function isKeyAuthError(err: any): boolean {
     || msg.includes('api key expired')
     || msg.includes('api_key_invalid');
   if (status === 400) return keySpecific;
-  if (status !== 0) return false;
-  return keySpecific
-    || msg.includes('401')
-    || msg.includes('unauthorized')
+  const keyInvalid = keySpecific
     || msg.includes('invalid api key')
     || msg.includes('invalid_api_key')
-    || msg.includes('incorrect api key')
+    || msg.includes('incorrect api key');
+  if (status === 403) return keyInvalid;
+  if (status !== 0) return false;
+  return keyInvalid
+    || msg.includes('401')
+    || msg.includes('unauthorized')
     || msg.includes('authentication failed');
 }
 
@@ -680,8 +689,23 @@ export function isModelNotFoundError(err: any): boolean {
   // added for #339 (Ollama Cloud "Gone"); prefer the structured status when present.
   if (err?.status === 404 || err?.status === 410) return true;
   const msg = (err?.message ?? '').toLowerCase();
-  return ((typeof err?.status !== 'number' || err.status === 0) && /\b(?:404|410)\b/.test(msg))
-    || msg.includes('not found') || msg.includes('no endpoints found') || msg.includes('gone')
+  // #2242: the status decides before the wording does. A structured status
+  // wins; a status-less error may still state one ("API error 503: ...").
+  let status = typeof err?.status === 'number' ? err.status : 0;
+  if (status === 0) {
+    const stated = msg.match(STATED_STATUS);
+    if (stated) status = Number(stated[1] ?? stated[2]);
+  }
+  if (status === 404 || status === 410) return true;
+  // The phrases below only count on a 4xx (some providers answer a stale model
+  // with a 400) or when no status is known. A 5xx or a 429 whose body happens
+  // to say "not found" is a provider or rate-limit failure, not a dead model,
+  // and must not skip the whole model (nor feed modelRetirementSignal).
+  if (status !== 0 && (status < 400 || status >= 500 || status === 429)) return false;
+  return (status === 0 && /\b(?:404|410)\b/.test(msg))
+    // No bare 'gone' substring: a 410 Gone is caught by its status above, and
+    // the word alone matched transport errors such as "socket gone".
+    || msg.includes('not found') || msg.includes('no endpoints found')
     // Some aggregators report a removed/stale model with a 400 (not a 404) whose
     // body reads "No model found: <id>", "model not found", "unknown model" or
     // "model does not exist" (#: Routeway 400 "No model found: llama-3.3-70b-instruct:free").
@@ -718,12 +742,51 @@ export function isModelNotFoundError(err: any): boolean {
 // /models probe still passes, so the health checker never demotes the key.
 // Status-gated to 403 (or a status-less message that names one) so provider
 // wording alone can never condemn a healthy key.
+//
+// #2350: the same verdict comes in other words. Google answers a banned AI
+// Studio key with 403 "Permission denied: Consumer 'api_key:...' has been
+// suspended." (CONSUMER_SUSPENDED), relays say "Your API key has been
+// suspended" or "Your organization has been disabled", and Groq answers a
+// restricted organization with a 400 "Organization has been restricted". Read
+// as a model-tier 403 (or a request-shape 400), each request walked the dead
+// key across the platform's models one hop at a time, and counted every hop
+// against the MODEL. A 400 only counts with the strong past-tense verdict
+// ("has been suspended/restricted/..."), so the wording of an ordinary
+// payload rejection can never condemn a key.
+const SUSPENDED_SUBJECT = String.raw`(?:plan|account|subscription|organi[sz]ation|org|(?:api[ _-]?)?key|consumer(?:\s+['"\x60][^'"\x60\s]{1,200}['"\x60])?)`;
+const SUSPENDED_ANY = new RegExp(
+  String.raw`\b${SUSPENDED_SUBJECT}\s+(?:is|has\s+been|was)\s+(?:temporarily\s+|permanently\s+)?(?:disabled|suspended|banned|deactivated)\b` +
+  String.raw`|\bapi[ _-]?key\s+(?:suspended|banned|deactivated)\b`,
+);
+const SUSPENDED_STRONG = new RegExp(
+  String.raw`\b${SUSPENDED_SUBJECT}\s+has\s+been\s+(?:temporarily\s+|permanently\s+)?(?:disabled|suspended|banned|deactivated|restricted|terminated)\b`,
+);
+const SUSPENDED_CODES = /\b(?:consumer_suspended|organization_restricted|account_deactivated|account_suspended)\b/;
+
 export function isAccountSuspendedError(err: any): boolean {
-  const status = typeof err?.status === 'number' ? err.status : 0;
-  const msg = (err?.message ?? '').toLowerCase();
-  if (status !== 403 && !(status === 0 && msg.includes('403'))) return false;
-  return /\b(plan|account|subscription) (is|has been|was) (temporarily )?(disabled|suspended|banned|deactivated)\b/.test(msg)
-    || msg.includes('due to abuse');
+  let status = typeof err?.status === 'number' ? err.status : 0;
+  const msg = String(err?.message ?? '').toLowerCase();
+  if (status === 0) {
+    const stated = msg.match(STATED_STATUS);
+    if (stated) status = Number(stated[1] ?? stated[2]);
+    else if (msg.includes('403')) status = 403;
+  }
+  if (status === 403) {
+    return SUSPENDED_ANY.test(msg) || SUSPENDED_STRONG.test(msg) || SUSPENDED_CODES.test(msg)
+      || msg.includes('due to abuse');
+  }
+  if (status === 400) return SUSPENDED_STRONG.test(msg) || SUSPENDED_CODES.test(msg);
+  return false;
+}
+
+// #2271: failures that are evidence about the KEY or its ACCOUNT, never about
+// the model: an empty wallet (402, or the same verdict worded under a 429 or
+// 403), a suspended plan, an invalid credential. A sibling key is a different
+// account and may serve the same model fine, so these must stay out of the
+// model's books (the model-level failure window and the scorer penalties).
+// A 403 that forbids the MODEL for this tier is not here: it is model evidence.
+export function isKeyScopedFailure(err: any): boolean {
+  return isPaymentRequiredError(err) || isAccountSuspendedError(err) || isKeyAuthError(err);
 }
 
 // A 403 Forbidden returned for a specific model behind an otherwise-valid key.
@@ -732,10 +795,26 @@ export function isAccountSuspendedError(err: any): boolean {
 // rather than trying it again with a sibling key. Distinct from a dead key —
 // validateKey returns false on 401/403, so the health checker disables genuinely
 // forbidden keys; a 403 reaching here is model-not-on-this-tier. See issue #256.
+const STANDALONE_403 = /(?<![\w.])403(?![\w.])/;
+
 export function isModelAccessForbiddenError(err: any): boolean {
-  if (err?.status === 403) return true;
+  let status = typeof err?.status === 'number' ? err.status : 0;
+  if (status === 403) return true;
+  if (status !== 0 && status !== 400 && status !== 401) return false;
+
   const msg = (err?.message ?? '').toLowerCase();
-  if (msg.includes('403') || msg.includes('forbidden')) return true;
+  if (status === 0) {
+    const stated = msg.match(STATED_STATUS);
+    if (stated) {
+      status = Number(stated[1] ?? stated[2]);
+      if (status === 403) return true;
+      if (status !== 400 && status !== 401) return false;
+    } else if (STANDALONE_403.test(msg)) {
+      return true;
+    }
+  }
+
+  if (msg.includes('forbidden')) return true;
   // Not every provider spells "this key may not use this model" as a 403 (issue
   // #618): observed live as a 400 whose body reads "user is not allowed to
   // access model kat-coder-pro-v2.5", and as plan-gate wordings like "action
@@ -746,8 +825,6 @@ export function isModelAccessForbiddenError(err: any): boolean {
   // phrasings that name access/permission to the MODEL. A bare "Bad Request",
   // a generic "Unauthorized" (which isKeyAuthError owns), or a parameter
   // rejection must keep their current classification.
-  const status = typeof err?.status === 'number' ? err.status : 0;
-  if (status !== 0 && status !== 400 && status !== 401) return false;
   return MODEL_ACCESS_DENIED_PHRASES.some(phrase => msg.includes(phrase));
 }
 

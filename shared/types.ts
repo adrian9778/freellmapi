@@ -106,9 +106,13 @@ export type Platform =
   // Daily-free video route; signed catalog only.
   | 'novai'
   | 'apify'
+  | 'hfspaces'
   | 'varosity'
   // Native TTS and transcription; one shared renewable monthly credit grant.
   | 'speechflow'
+  | 'cloudinary'
+  | 'nyckel'
+  | 'sttai'
   | 'meldport'
   | 'rime'
   // Native speech: shared monthly credits, non-commercial Free output.
@@ -120,6 +124,10 @@ export type Platform =
   | 'freetts'
   // Research API; chat and embeddings share a daily quota. Requests are logged.
   | 'freeinference'
+  | 'meganova'
+  | 'voidai'
+  | 'munito'
+  | 'kado'
   // Personal BYOK client; shared monthly account allowance, Telegram verification.
   | 'freemodel'
   // Hosted gateways; model rows are delivered by the signed catalog only.

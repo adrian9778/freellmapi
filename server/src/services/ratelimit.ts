@@ -68,6 +68,18 @@ function dailyWindowMs(platform: string, now: number): number {
   return platform === 'google' ? now - pacificMidnight(now) : DAY;
 }
 
+/** SQL condition (and its params) for "this rate_limit_usage row is inside its
+ *  platform's current daily window", for grouped scans that read many
+ *  platforms at once. It must match dailyWindowMs: the dashboard badge and the
+ *  routing guardrail read through it, and a sliding day there kept showing a
+ *  Gemini model as spent for hours after Google had reset (#2166). */
+export function dailyWindowSql(now: number): { sql: string; params: number[] } {
+  return {
+    sql: "created_at_ms > CASE WHEN platform = 'google' THEN ? ELSE ? END",
+    params: [now - dailyWindowMs('google', now), now - DAY],
+  };
+}
+
 function withDb<T>(fn: (db: RateLimitDb) => T): T | undefined {
   try {
     return fn(getDb());
@@ -457,18 +469,20 @@ function buildWindowUsageSnapshot(now: number): WindowUsageSnapshot | null {
   return withDb(db => {
     // One grouped scan replaces four counts per model × key. Same windows the
     // gates above enforce: a sliding minute for rpm/tpm, a sliding day for
-    // rpd/tpd. Rows older than a day are pruned on write, but the WHERE keeps
-    // this correct even when a prune has not run yet.
+    // rpd/tpd (from midnight Pacific for Google, see dailyWindowMs). Rows
+    // older than a day are pruned on write, but the WHERE keeps this correct
+    // even when a prune has not run yet.
+    const day = dailyWindowSql(now);
     const rows = db.prepare(`
       SELECT platform, model_id, key_id,
              SUM(CASE WHEN kind = 'request' AND created_at_ms > ? THEN 1 ELSE 0 END) AS rpm_used,
-             SUM(CASE WHEN kind = 'request' THEN 1 ELSE 0 END) AS rpd_used,
+             SUM(CASE WHEN kind = 'request' AND ${day.sql} THEN 1 ELSE 0 END) AS rpd_used,
              SUM(CASE WHEN kind = 'tokens' AND created_at_ms > ? THEN tokens ELSE 0 END) AS tpm_used,
-             SUM(CASE WHEN kind = 'tokens' THEN tokens ELSE 0 END) AS tpd_used
+             SUM(CASE WHEN kind = 'tokens' AND ${day.sql} THEN tokens ELSE 0 END) AS tpd_used
         FROM rate_limit_usage
        WHERE created_at_ms > ?
        GROUP BY platform, model_id, key_id
-    `).all(now - MINUTE, now - MINUTE, now - DAY) as Array<{
+    `).all(now - MINUTE, ...day.params, now - MINUTE, ...day.params, now - DAY) as Array<{
       platform: string; model_id: string; key_id: number;
       rpm_used: number; rpd_used: number; tpm_used: number; tpd_used: number;
     }>;
@@ -935,15 +949,17 @@ const COOLDOWN_DURATIONS = [
 ];
 
 // ── Operator ceiling on automatic cooldowns (#952, #1049) ────────────────────
-// The ladder above and the day-long 402/403 benches below assume a provider
-// whose failures mean what they say. Relay endpoints often don't: a "busy" or
-// "insufficient balance" blip clears in minutes, yet a handful of them per key
-// walked every key+model pair of a pool onto a 24h bench with no way back but
-// the per-key reset button. `routing_cooldown_ceiling_ms` caps how long OUR
-// guesses may bench a route. It never shortens a provider-stated retry time
-// (Retry-After, daily-quota reset): those are facts, and re-hammering a
-// provider that told us when to come back would only burn quota. Unset =
-// unchanged behaviour (the ladder tops out at a day).
+// The ladder above assumes a provider whose 429s mean what they say. Relay
+// endpoints often don't: a "busy" blip clears in minutes, yet a handful of them
+// per key walked every key+model pair of a pool onto a 24h bench with no way
+// back but the per-key reset button. `routing_cooldown_ceiling_ms` caps how
+// long OUR rate-limit guesses may bench a route. It never shortens a
+// provider-stated retry time (Retry-After, daily-quota reset): those are facts,
+// and re-hammering a provider that told us when to come back would only burn
+// quota. Nor does it shorten the terminal 402/403 benches below (#2400): out of
+// credits or off-tier needs a top-up or a plan change, and a 10-minute cap had
+// such a key retried about 144 times a day. Unset = unchanged behaviour (the
+// ladder tops out at a day).
 export const COOLDOWN_CEILING_KEY = 'routing_cooldown_ceiling_ms';
 export const MIN_COOLDOWN_CEILING_MS = MINUTE;
 export const MAX_COOLDOWN_CEILING_MS = DAY;
@@ -972,7 +988,8 @@ export function setCooldownCeilingMs(value: number | null): void {
   setSetting(COOLDOWN_CEILING_KEY, String(value));
 }
 
-/** Apply the operator ceiling to one of OUR heuristic bench durations. */
+/** Apply the operator ceiling to one of OUR heuristic rate-limit bench
+ *  durations. Not for the terminal 402/403 benches (#2400). */
 export function capCooldownMs(durationMs: number): number {
   const ceiling = getCooldownCeilingMs();
   return ceiling === null ? durationMs : Math.min(durationMs, ceiling);
@@ -1013,9 +1030,10 @@ const UNKNOWN_LIMIT_MAX_COOLDOWN_MS = 10 * MINUTE;
 // on the next 402 after expiry if still unpaid; a restart re-benches on first hit.
 export const PAYMENT_REQUIRED_COOLDOWN_MS = DAY;
 
-/** The 402 bench with the operator ceiling applied (#952). */
+/** The 402 bench. The operator ceiling does not apply (#2400): it bounds
+ *  rate-limit guesses, and an empty balance will not refill in minutes. */
 export function getPaymentRequiredCooldownMs(): number {
-  return capCooldownMs(PAYMENT_REQUIRED_COOLDOWN_MS);
+  return PAYMENT_REQUIRED_COOLDOWN_MS;
 }
 
 // Long cooldown for a 403 Forbidden on a key that already passed validateKey
@@ -1026,9 +1044,10 @@ export function getPaymentRequiredCooldownMs(): number {
 // the router fail over to a model the key can actually serve. See issue #256.
 export const MODEL_FORBIDDEN_COOLDOWN_MS = DAY;
 
-/** The 403 tier bench with the operator ceiling applied (#952). */
+/** The 403 tier bench. Like the 402 bench, not capped by the operator
+ *  ceiling (#2400): a key's tier does not change within minutes. */
 export function getModelForbiddenCooldownMs(): number {
-  return capCooldownMs(MODEL_FORBIDDEN_COOLDOWN_MS);
+  return MODEL_FORBIDDEN_COOLDOWN_MS;
 }
 
 // When RPD/TPD limits are NULL (provider's published daily quota is unknown or
@@ -1587,6 +1606,81 @@ export function getSoonestCooldownExpiry(now = Date.now()): number | null {
     `).get(now) as { soonest: number | null } | undefined;
     return row?.soonest ?? null;
   }) ?? null;
+}
+
+export interface PausedKeysSummary {
+  pausedKeyCount: number;
+  soonestResumeAtMs: number | null;
+  /** True when 0 or 1 keys are paused, or every paused key returns in the same minute. */
+  allReturnSameMinute: boolean;
+}
+
+/**
+ * Count distinct enabled keys currently paused by active rate-limit cooldowns
+ * (excluding APINex website check-in benches) and find when the first one comes
+ * back, plus whether all paused keys return in the same minute. Keeps synthetic
+ * unit-test cooldown rows (whose key_id is not in api_keys) countable via the
+ * LEFT JOIN.
+ */
+export function getPausedKeysSummary(
+  now = Date.now(),
+  filter?: { platform?: string; modelId?: string; keyIds?: readonly number[] },
+): PausedKeysSummary {
+  const keyIds = filter?.keyIds
+    ? [...new Set(filter.keyIds.filter(id => Number.isInteger(id)))]
+    : null;
+  if (keyIds && keyIds.length === 0) {
+    return { pausedKeyCount: 0, soonestResumeAtMs: null, allReturnSameMinute: true };
+  }
+
+  return withDb(db => {
+    const clauses: string[] = [
+      'c.expires_at_ms > ?',
+      "c.source != 'checkin'",
+      "(k.id IS NULL OR (k.enabled = 1 AND k.status IN ('healthy', 'unknown')))",
+    ];
+    const params: unknown[] = [now];
+    if (filter?.platform) {
+      clauses.push('c.platform = ?');
+      params.push(filter.platform);
+    }
+    if (filter?.modelId) {
+      clauses.push('c.model_id = ?');
+      params.push(filter.modelId);
+    }
+    if (keyIds) {
+      clauses.push(`c.key_id IN (${keyIds.map(() => '?').join(', ')})`);
+      params.push(...keyIds);
+    }
+
+    const row = db.prepare(`
+      SELECT COUNT(*) AS paused_keys,
+             MIN(key_soonest) AS soonest,
+             MAX(key_soonest) AS latest
+        FROM (
+          SELECT c.key_id, MIN(c.expires_at_ms) AS key_soonest
+            FROM rate_limit_cooldowns c
+            LEFT JOIN api_keys k ON k.id = c.key_id
+           WHERE ${clauses.join(' AND ')}
+           GROUP BY c.key_id
+        )
+    `).get(...params) as { paused_keys: number | null; soonest: number | null; latest: number | null } | undefined;
+
+    const pausedKeyCount = Number(row?.paused_keys ?? 0);
+    const soonestResumeAtMs = row?.soonest ?? null;
+    const latestResumeAtMs = row?.latest ?? null;
+    const allReturnSameMinute =
+      pausedKeyCount <= 1 ||
+      (soonestResumeAtMs != null &&
+        latestResumeAtMs != null &&
+        Math.floor(soonestResumeAtMs / 60_000) === Math.floor(latestResumeAtMs / 60_000));
+
+    return {
+      pausedKeyCount,
+      soonestResumeAtMs,
+      allReturnSameMinute,
+    };
+  }) ?? { pausedKeyCount: 0, soonestResumeAtMs: null, allReturnSameMinute: true };
 }
 
 export function getRateLimitStatus(
