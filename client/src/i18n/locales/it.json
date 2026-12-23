@@ -103,6 +103,7 @@
     "success": "Successo",
     "failures": "Fallimenti",
     "dismiss": "Chiudi",
+    "undo": "Annulla",
     "status": "Stato"
   },
   "settings": {
@@ -189,6 +190,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Mostra solo i modelli che possono funzionare ora",
     "readyOnlyModelsHelp": "Le app che caricano l'elenco dei modelli, come Open WebUI, vedono solo i modelli che possono accettare una richiesta in questo momento. Un modello ricompare appena possibile. Un'app può comunque chiedere l'elenco completo.",
+    "keepPartialAnswers": "Mantieni le risposte parziali",
+    "keepPartialAnswersHelp": "Se un provider si interrompe durante una risposta chat in streaming, questa termina con il testo ricevuto, senza errore. Solo per /v1/chat/completions.",
     "updateNowSlow": "Ci vuole più del solito. La pagina si ricarica al termine."
   },
   "models": {
@@ -309,9 +312,14 @@
     "bulkToggle": "Attiva o disattiva tutti i modelli mostrati",
     "enableAll": "Attiva tutti",
     "disableAll": "Disattiva tutti",
-    "enableAllHint": "Attiva tutti i modelli mostrati, poi salva",
-    "disableAllHint": "Disattiva tutti i modelli mostrati, poi salva",
+    "enableAllHint": "Attiva tutti i modelli mostrati",
+    "disableAllHint": "Disattiva tutti i modelli mostrati",
     "enabledOfShown": "{enabled} dei {shown} modelli mostrati sono nella catena",
+    "bulkConfirmEnable": "Attivare {count} modelli mostrati?",
+    "bulkConfirmDisable": "Disattivare {count} modelli mostrati?",
+    "bulkConfirmScope": "Cambiano solo i modelli nella lista. Tutti gli altri restano come sono.",
+    "bulkEnabledDone": "{count} modelli attivati.",
+    "bulkDisabledDone": "{count} modelli disattivati.",
     "egressHeading": "Percorso di rete",
     "egressInherit": "Eredita",
     "egressDirect": "Connessione diretta",
@@ -1238,7 +1246,8 @@
     "lt": "Lietuvių",
     "zh-TW": "中文 (繁體)",
     "pt-PT": "Português (Portugal)",
-    "ka": "ქართული"
+    "ka": "ქართული",
+    "kk": "Қазақша"
   },
   "errors": {
     "boundaryTitle": "Qualcosa è andato storto",
@@ -1514,5 +1523,16 @@
     "keyPausedUntil": "In pausa fino alle {time}",
     "keyPaused": "In pausa per limiti gratuiti",
     "groupPaused": "{count} in pausa"
+  },
+  "agentLink": {
+    "title": "Collega un agente",
+    "body": "{client} su questo computer vuole usare il tuo router FreeLLMAPI.",
+    "code": "Controlla che il tuo agente mostri lo stesso codice:",
+    "access": "Approvando, riceve la tua chiave API unificata e il server MCP viene attivato. Non può vedere le chiavi dei tuoi provider.",
+    "approve": "Approva",
+    "deny": "Rifiuta",
+    "approved": "Collegato. Torna al tuo agente per continuare.",
+    "denied": "Richiesta rifiutata. Non è stato condiviso nulla.",
+    "expired": "Questa richiesta è scaduta o è già stata usata. Chiedi al tuo agente di collegarsi di nuovo."
   }
 }

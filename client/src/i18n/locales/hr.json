@@ -103,6 +103,7 @@
     "success": "Uspjeh",
     "failures": "Neuspjesi",
     "dismiss": "Raspustiti",
+    "undo": "Undo",
     "status": "Status"
   },
   "settings": {
@@ -189,6 +190,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Prikaži samo modele koji sada mogu raditi",
     "readyOnlyModelsHelp": "Aplikacije koje učitavaju popis modela, poput Open WebUI-ja, vide samo modele koji upravo sada mogu primiti zahtjev. Model se ponovno prikazuje čim to bude moguće. Aplikacija i dalje može zatražiti cijeli popis.",
+    "keepPartialAnswers": "Zadrži djelomične odgovore",
+    "keepPartialAnswersHelp": "Ako pružatelj zakaže tijekom streamanog odgovora u chatu, odgovor završava dosadašnjim tekstom umjesto pogreškom. Samo za /v1/chat/completions.",
     "updateNowSlow": "Traje dulje nego inače. Stranica se ponovno učitava kad završi."
   },
   "models": {
@@ -309,9 +312,14 @@
     "bulkToggle": "Enable or disable every shown model",
     "enableAll": "Enable all",
     "disableAll": "Disable all",
-    "enableAllHint": "Turn on every model shown, then Save",
-    "disableAllHint": "Turn off every model shown, then Save",
+    "enableAllHint": "Turn on every model shown",
+    "disableAllHint": "Turn off every model shown",
     "enabledOfShown": "{enabled} of {shown} shown models are in the chain",
+    "bulkConfirmEnable": "Enable {count} models shown?",
+    "bulkConfirmDisable": "Disable {count} models shown?",
+    "bulkConfirmScope": "Only the models shown in the list change. All other models stay as they are.",
+    "bulkEnabledDone": "Enabled {count} models.",
+    "bulkDisabledDone": "Disabled {count} models.",
     "egressHeading": "Mrežna ruta",
     "egressInherit": "Naslijedi",
     "egressDirect": "Izravna veza",
@@ -1238,7 +1246,8 @@
     "lt": "Lietuvių",
     "zh-TW": "中文 (繁體)",
     "pt-PT": "Português (Portugal)",
-    "ka": "ქართული"
+    "ka": "ქართული",
+    "kk": "Қазақша"
   },
   "errors": {
     "boundaryTitle": "Nešto je pošlo po zlu",
@@ -1514,5 +1523,16 @@
     "keyPausedUntil": "Pauzirano do {time}",
     "keyPaused": "Pauzirano zbog ograničenja",
     "groupPaused": "{count} pauzirano"
+  },
+  "agentLink": {
+    "title": "Povežite agenta",
+    "body": "{client} na ovom računalu želi koristiti vaš usmjerivač FreeLLMAPI.",
+    "code": "Provjerite prikazuje li vaš agent isti kod:",
+    "access": "Odobrenjem dobiva vaš jedinstveni API ključ i uključuje se MCP poslužitelj. Ne može vidjeti vaše ključeve pružatelja.",
+    "approve": "Odobri",
+    "deny": "Odbij",
+    "approved": "Povezano. Vratite se svom agentu za nastavak.",
+    "denied": "Zahtjev je odbijen. Ništa nije podijeljeno.",
+    "expired": "Ovaj je zahtjev istekao ili je već iskorišten. Zamolite agenta da se ponovno poveže."
   }
 }

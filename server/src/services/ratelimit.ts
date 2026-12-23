@@ -4,6 +4,7 @@ import { getDb, getSetting, setSetting } from '../db/index.js';
 import { isLoopbackOrPrivateUrl } from '../lib/url-guard.js';
 import { parseModelScope, scopeAllows } from '../lib/model-scope.js';
 import { providerTimeoutMs } from '../lib/provider-timeout.js';
+import { INPUT_TOKEN_CAP, isBodySizeLimitMessage } from '../lib/error-classify.js';
 
 interface Window {
   timestamps: number[];
@@ -1799,6 +1800,9 @@ const CONTEXT_WINDOW_PATTERNS: RegExp[] = [
   /prompt is too long:\s*[\d,]+\s*tokens\s*>\s*([\d,]+)\s*maximum/i,
   // Google: "exceeds the maximum number of tokens allowed (1048576)"
   /exceeds the maximum number of tokens allowed\s*\(([\d,]+)\)/i,
+  // A relay's free tier (#2520): "too long for a free model (limit 8000 input
+  // tokens)". Never followed by "per minute": that is a throughput limit.
+  INPUT_TOKEN_CAP,
 ];
 // A window below this is almost certainly a misread, and a wrong low value
 // would size the model out of nearly every request until the next catalog sync.
@@ -1814,6 +1818,9 @@ const THROUGHPUT_REJECTION = /per (minute|day)|\btp[md]\b|rate.?limit/i;
 function windowFromRefusedSize(message: string | undefined | null, requestTokens: number | undefined): number | null {
   if (requestTokens == null || !Number.isFinite(requestTokens)) return null;
   if (message && THROUGHPUT_REJECTION.test(message)) return null;
+  // A byte cap on the HTTP body ("Request body exceeds 512KB") is the relay's
+  // limit, not the model's: the model never read the prompt (#2489).
+  if (isBodySizeLimitMessage(message)) return null;
   const window = Math.floor(requestTokens * UNKNOWN_WINDOW_FRACTION);
   return window >= MIN_LEARNED_CONTEXT_WINDOW ? window : null;
 }
@@ -1844,7 +1851,8 @@ export function parseProviderContextWindow(message: string | undefined | null): 
  * the model provably cannot hold it, so later requests that big route
  * elsewhere instead of being re-shipped to it. Throughput rejections (Groq's
  * per-minute "Request too large ... TPM") are a tpm_limit, not a window, and
- * are left to learnLimitFromError.
+ * are left to learnLimitFromError. A byte cap on the request body teaches no
+ * window either (#2489).
  */
 export function learnContextWindowFromError(
   modelDbId: number,

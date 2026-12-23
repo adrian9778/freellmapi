@@ -103,6 +103,7 @@
     "success": "সফলতা",
     "failures": "ব্যর্থতা",
     "dismiss": "খারিজ",
+    "undo": "Undo",
     "status": "স্ট্যাটাস"
   },
   "settings": {
@@ -189,6 +190,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "শুধু এখন চালু হতে পারে এমন মডেল দেখাও",
     "readyOnlyModelsHelp": "যে অ্যাপগুলো মডেলের তালিকা লোড করে, যেমন Open WebUI, সেগুলো শুধু সেই মডেলগুলো দেখবে যেগুলো এই মুহূর্তে অনুরোধ নিতে পারে। কোনো মডেল প্রস্তুত হলেই আবার দেখা যাবে। অ্যাপ চাইলে এখনও পুরো তালিকা চাইতে পারে।",
+    "keepPartialAnswers": "আংশিক উত্তর রাখুন",
+    "keepPartialAnswersHelp": "স্ট্রিম হওয়া চ্যাট উত্তরের মাঝে কোনো প্রদানকারী ব্যর্থ হলে, উত্তরটি ত্রুটির বদলে এ পর্যন্ত পাওয়া লেখায় শেষ হয়। শুধু /v1/chat/completions-এর জন্য।",
     "updateNowSlow": "স্বাভাবিকের চেয়ে বেশি সময় লাগছে। শেষ হলে পেজটি আবার লোড হবে।"
   },
   "models": {
@@ -309,9 +312,14 @@
     "bulkToggle": "Enable or disable every shown model",
     "enableAll": "Enable all",
     "disableAll": "Disable all",
-    "enableAllHint": "Turn on every model shown, then Save",
-    "disableAllHint": "Turn off every model shown, then Save",
+    "enableAllHint": "Turn on every model shown",
+    "disableAllHint": "Turn off every model shown",
     "enabledOfShown": "{enabled} of {shown} shown models are in the chain",
+    "bulkConfirmEnable": "Enable {count} models shown?",
+    "bulkConfirmDisable": "Disable {count} models shown?",
+    "bulkConfirmScope": "Only the models shown in the list change. All other models stay as they are.",
+    "bulkEnabledDone": "Enabled {count} models.",
+    "bulkDisabledDone": "Disabled {count} models.",
     "egressHeading": "নেটওয়ার্ক রুট",
     "egressInherit": "ডিফল্ট",
     "egressDirect": "সরাসরি সংযোগ",
@@ -1238,7 +1246,8 @@
     "lt": "Lietuvių",
     "zh-TW": "中文 (繁體)",
     "pt-PT": "Português (Portugal)",
-    "ka": "ქართული"
+    "ka": "ქართული",
+    "kk": "Қазақша"
   },
   "errors": {
     "boundaryTitle": "কিছু ভুল হয়েছে",
@@ -1514,5 +1523,16 @@
     "keyPausedUntil": "{time} পর্যন্ত বিরতিতে",
     "keyPaused": "ফ্রি সীমার কারণে বিরতিতে",
     "groupPaused": "{count}টি বিরতিতে"
+  },
+  "agentLink": {
+    "title": "একটি এজেন্ট সংযুক্ত করুন",
+    "body": "এই কম্পিউটারের {client} আপনার FreeLLMAPI রাউটার ব্যবহার করতে চায়।",
+    "code": "আপনার এজেন্ট একই কোড দেখাচ্ছে কি না দেখে নিন:",
+    "access": "অনুমোদন দিলে এটি আপনার একীভূত API কী পাবে এবং MCP সার্ভার চালু হবে। এটি আপনার প্রোভাইডার কী দেখতে পারে না।",
+    "approve": "অনুমোদন করুন",
+    "deny": "প্রত্যাখ্যান করুন",
+    "approved": "সংযুক্ত হয়েছে। চালিয়ে যেতে আপনার এজেন্টে ফিরে যান।",
+    "denied": "অনুরোধ প্রত্যাখ্যান করা হয়েছে। কিছুই শেয়ার করা হয়নি।",
+    "expired": "এই অনুরোধের মেয়াদ শেষ হয়েছে বা এটি আগেই ব্যবহার করা হয়েছে। আপনার এজেন্টকে আবার সংযোগ করতে বলুন।"
   }
 }
