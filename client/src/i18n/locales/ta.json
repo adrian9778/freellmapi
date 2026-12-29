@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "இப்போது இயங்கக்கூடிய மாடல்களை மட்டும் காட்டு",
     "readyOnlyModelsHelp": "மாடல் பட்டியலை ஏற்றும் ஆப்கள், எடுத்துக்காட்டாக Open WebUI, இப்போது கோரிக்கையை ஏற்கக்கூடிய மாடல்களை மட்டுமே பார்க்கும். ஒரு மாடல் தயாரானவுடன் மீண்டும் தோன்றும். ஆப் இன்னும் முழுப் பட்டியலைக் கேட்கலாம்.",
+    "providerModels": "ஒவ்வொரு வழங்குநரின் மாடல்களையும் தனியாகக் காட்டு",
+    "providerModelsHelp": "Open WebUI போன்ற மாடல் பட்டியலை ஏற்றும் செயலிகள் groq:llama-3.3-70b போன்ற பெயர்களையும் காணும். அந்த வழங்குநரை மட்டும் பயன்படுத்த அத்தகைய பெயரைத் தேர்ந்தெடுக்கவும். வழக்கமான பெயர்கள் பட்டியலில் இருக்கும்.",
     "keepPartialAnswers": "பகுதி பதில்களை வைத்திரு",
     "keepPartialAnswersHelp": "ஸ்ட்ரீம் ஆகும் அரட்டை பதிலின் நடுவில் வழங்குநர் தோல்வியுற்றால், பதில் பிழைக்குப் பதிலாக இதுவரை வந்த உரையுடன் முடியும். /v1/chat/completions க்கு மட்டும்.",
     "updateNowSlow": "வழக்கத்தை விட அதிக நேரம் ஆகிறது. முடிந்ததும் பக்கம் மீண்டும் ஏற்றப்படும்."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "செயல்படும் விசைகள்: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "இணைக்கப்பட்டது. தொடர உங்கள் முகவருக்குத் திரும்பவும்.",
     "denied": "கோரிக்கை நிராகரிக்கப்பட்டது. எதுவும் பகிரப்படவில்லை.",
     "expired": "இந்தக் கோரிக்கை காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது. மீண்டும் இணைக்க உங்கள் முகவரிடம் கூறவும்."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

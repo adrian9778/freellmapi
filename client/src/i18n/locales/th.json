@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "แสดงเฉพาะโมเดลที่ใช้งานได้ตอนนี้",
     "readyOnlyModelsHelp": "แอปที่โหลดรายการโมเดล เช่น Open WebUI จะเห็นเฉพาะโมเดลที่รับคำขอได้ในตอนนี้ โมเดลจะกลับมาแสดงทันทีที่พร้อม แอปยังขอรายการทั้งหมดได้เหมือนเดิม",
+    "providerModels": "แสดงโมเดลของผู้ให้บริการแต่ละรายแยกกัน",
+    "providerModelsHelp": "แอปที่โหลดรายการโมเดล เช่น Open WebUI จะเห็นชื่ออย่าง groq:llama-3.3-70b ด้วย เลือกชื่อนั้นเพื่อใช้เฉพาะผู้ให้บริการรายนั้น ชื่อปกติยังอยู่ในรายการ",
     "keepPartialAnswers": "เก็บคำตอบบางส่วนไว้",
     "keepPartialAnswersHelp": "หากผู้ให้บริการล้มเหลวระหว่างการสตรีมคำตอบแชต คำตอบจะจบด้วยข้อความที่ได้รับแล้วแทนข้อผิดพลาด ใช้กับ /v1/chat/completions เท่านั้น",
     "updateNowSlow": "ใช้เวลานานกว่าปกติ หน้าจะโหลดใหม่เมื่อเสร็จ"
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "คีย์ที่ใช้งานได้: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "เชื่อมต่อแล้ว กลับไปที่เอเจนต์ของคุณเพื่อดำเนินการต่อ",
     "denied": "ปฏิเสธคำขอแล้ว ไม่มีการแชร์ข้อมูลใด",
     "expired": "คำขอนี้หมดอายุหรือถูกใช้ไปแล้ว ขอให้เอเจนต์ของคุณเชื่อมต่ออีกครั้ง"
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

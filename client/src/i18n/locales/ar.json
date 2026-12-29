@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "عرض النماذج الجاهزة الآن فقط",
     "readyOnlyModelsHelp": "التطبيقات التي تحمّل قائمة النماذج، مثل Open WebUI، ترى فقط النماذج التي يمكنها استقبال طلب الآن. يظهر النموذج مجددًا فور أن يصبح جاهزًا. ولا يزال بإمكان التطبيق طلب القائمة الكاملة.",
+    "providerModels": "عرض نماذج كل مزود على حدة",
+    "providerModelsHelp": "التطبيقات التي تحمّل قائمة النماذج، مثل Open WebUI، ترى أيضًا أسماء مثل groq:llama-3.3-70b. اختر أحدها لاستخدام ذلك المزود فقط. تبقى الأسماء العادية في القائمة.",
     "keepPartialAnswers": "الاحتفاظ بالإجابات الجزئية",
     "keepPartialAnswersHelp": "إذا فشل مزوّد أثناء رد محادثة متدفق، ينتهي الرد بالنص الذي وصل حتى الآن بدلًا من خطأ. فقط لـ /v1/chat/completions.",
     "updateNowSlow": "يستغرق وقتًا أطول من المعتاد. ستُعاد تحميل الصفحة عند الانتهاء."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "المفاتيح السليمة: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "تم الاتصال. عُد إلى وكيلك للمتابعة.",
     "denied": "تم رفض الطلب. لم تتم مشاركة أي شيء.",
     "expired": "انتهت صلاحية هذا الطلب أو سبق استخدامه. اطلب من وكيلك الاتصال مرة أخرى."
+  },
+  "tiers": {
+    "title": "مستويات الأولوية",
+    "description": "ترتيب صارم اختياري لمجموعات النماذج في هذه السلسلة. بدون مستويات، يعمل التوجيه كما هو اليوم.",
+    "count": "المستويات: {count}",
+    "add": "إضافة مستوى",
+    "defaultName": "المستوى {n}",
+    "namePlaceholder": "اسم المستوى",
+    "nameRequired": "يجب أن يكون لكل مستوى اسم.",
+    "untieredHint": "بعد المستويات: النماذج الأخرى ({count})، مرتبة حسب استراتيجية التوجيه.",
+    "delete": "حذف المستوى",
+    "saveFailed": "تعذّر حفظ المستويات.",
+    "loadFailed": "تعذّر تحميل المستويات."
   }
 }

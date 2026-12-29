@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "କେବଳ ବର୍ତ୍ତମାନ ଚାଲିପାରୁଥିବା ମଡେଲ ଦେଖାନ୍ତୁ",
     "readyOnlyModelsHelp": "ମଡେଲ ତାଲିକା ଲୋଡ କରୁଥିବା ଆପ୍, ଯେପରି Open WebUI, କେବଳ ସେହି ମଡେଲ ଦେଖିବେ ଯାହା ବର୍ତ୍ତମାନ ଅନୁରୋଧ ନେଇପାରିବ। ମଡେଲ ପ୍ରସ୍ତୁତ ହେବା ମାତ୍ରେ ପୁଣି ଦେଖାଯିବ। ଆପ୍ ଏବେ ବି ସମ୍ପୂର୍ଣ୍ଣ ତାଲିକା ମାଗିପାରିବ।",
+    "providerModels": "ପ୍ରତ୍ୟେକ ପ୍ରଦାନକାରୀଙ୍କ ମଡେଲ ଅଲଗା ଦେଖାନ୍ତୁ",
+    "providerModelsHelp": "Open WebUI ପରି ମଡେଲ ତାଲିକା ଲୋଡ କରୁଥିବା ଆପ୍ groq:llama-3.3-70b ପରି ନାମ ମଧ୍ୟ ଦେଖନ୍ତି। କେବଳ ସେହି ପ୍ରଦାନକାରୀଙ୍କୁ ବ୍ୟବହାର କରିବାକୁ ଏପରି ନାମ ବାଛନ୍ତୁ। ସାଧାରଣ ନାମ ତାଲିକାରେ ରହେ।",
     "keepPartialAnswers": "ଅଧା ଉତ୍ତର ରଖନ୍ତୁ",
     "keepPartialAnswersHelp": "ଷ୍ଟ୍ରିମ ହେଉଥିବା ଚାଟ ଉତ୍ତର ମଝିରେ କୌଣସି ପ୍ରଦାନକାରୀ ବିଫଳ ହେଲେ, ଉତ୍ତରଟି ତ୍ରୁଟି ବଦଳରେ ଏପର୍ଯ୍ୟନ୍ତ ଆସିଥିବା ଲେଖାରେ ଶେଷ ହୁଏ। କେବଳ /v1/chat/completions ପାଇଁ।",
     "updateNowSlow": "ସାଧାରଣ ଠାରୁ ଅଧିକ ସମୟ ଲାଗୁଛି। ସରିଲେ ପୃଷ୍ଠା ପୁଣି ଲୋଡ୍ ହେବ।"
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "ସକ୍ରିୟ କି: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "ସଂଯୁକ୍ତ ହୋଇଛି। ଜାରି ରଖିବାକୁ ଆପଣଙ୍କ ଏଜେଣ୍ଟକୁ ଫେରନ୍ତୁ।",
     "denied": "ଅନୁରୋଧ ପ୍ରତ୍ୟାଖ୍ୟାନ ହେଲା। କିଛି ସେୟାର ହୋଇନାହିଁ।",
     "expired": "ଏହି ଅନୁରୋଧର ସମୟ ସମାପ୍ତ ହୋଇଛି କିମ୍ବା ପୂର୍ବରୁ ବ୍ୟବହୃତ ହୋଇଛି। ଆପଣଙ୍କ ଏଜେଣ୍ଟକୁ ପୁଣି ସଂଯୋଗ କରିବାକୁ କୁହନ୍ତୁ।"
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

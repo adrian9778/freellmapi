@@ -92,7 +92,7 @@ curl http://localhost:3001/v1/chat/completions \
   }'
 ```
 
-An unknown profile name returns a clear `400` rather than silently falling back. Profiles are named fallback chains (see [Features](../../../README.md#features)) — create and switch them from the dashboard; whichever is active is what plain `auto` uses.
+An unknown profile name returns a clear `400` rather than silently falling back. A profile named after a strategy above wins over it: with a profile called `reliable`, `auto:reliable` uses that profile. Profiles are named fallback chains (see [Features](../../../README.md#features)) — create and switch them from the dashboard; whichever is active is what plain `auto` uses.
 
 ## Model listing
 
@@ -140,6 +140,12 @@ Some clients, such as Open WebUI, fetch `/v1/models` with no query parameters, s
 - The Anthropic-shaped list (requests with an `anthropic-version` header) follows the same rules. `GET /v1/models/{id}`, `/v1/codex/models`, the Ollama and Gemini lists and the dashboard are not affected.
 
 A request can still choose its own filter. `?execution_status=all` (or any value that is not a status) returns the full catalog with the setting on. The capability filters do not count as such a filter: with the setting on, `?supports_tools=true` lists the ready models that support tools.
+
+### Listing each provider separately
+
+One name such as `llama-3.3-70b` covers every provider that serves the model. Clients that show a flat list, such as Open WebUI or Hermes, then have no way to choose a provider. Turn on **Settings > General > List models per provider** to add one more row per provider, for example `groq:llama-3.3-70b` and `openrouter:llama-3.3-70b`. A custom endpoint gets its handle too: `custom:llama-3.3-70b#relay-a.example.com-v1`. It is off on new installations.
+
+A request for one of these names goes to that provider only and does not fail over to another one. The normal rows stay in the list, and every filter above applies to the new rows too. `?provider_qualified=true` or `?provider_qualified=false` chooses for a single request, whatever the setting is. The Anthropic, Gemini, Ollama and Codex lists are not affected.
 
 ## Streaming
 
@@ -330,7 +336,8 @@ curl http://localhost:3001/v1/images/generations \
 - Only providers that accept a source image get an edit request: Cloudflare FLUX.2 models (up to 4 images, each 512x512 or smaller, sent as `input_image_0` to `input_image_3`) and AI Horde (1 image, sent as `source_image` with `source_processing: "img2img"`). The gateway never sends an edit to a text-to-image provider, because that provider would ignore the image.
 - The image must be PNG, JPEG or WebP. The gateway reads the type from the bytes, not from the `data:` URL or the `Content-Type` header. The limit is 8 MB for each image and 16 MB for all images together.
 - An `https://` URL is downloaded by the gateway. The URL is checked on every redirect, and loopback, private, link-local and cloud metadata addresses are refused, also when `FREEAPI_BLOCK_PRIVATE_PROVIDER_URLS` is not set. `http://` URLs are refused.
-- Errors: a bad image, a refused or failed download, or a pinned `model` that cannot edit returns `400`. When no provider that can edit has a usable key, the response is `503`.
+- A `mask` field (one string, same accepted forms as `image`) inpaints: only the masked areas are repainted. `mask` requires `image`, and only AI Horde accepts a mask (sent as `source_mask` with `source_processing: "inpainting"`); a masked request never goes to a text-to-image or unmasked-edit provider. In the mask, white areas are repainted and black areas are kept. AI Horde is a volunteer queue, so a masked request can take up to 20 minutes: raise the timeout of your client, and add a free AI Horde key for a better place in the queue.
+- Errors: a bad image, a refused or failed download, a `mask` without `image`, or a pinned `model` that cannot edit returns `400`. When no provider that can edit has a usable key, the response is `503`.
 - `response_format` works the same for edits as for generation.
 
 Image generation accepts `response_format`, and each item in `data` always has the field you ask for:
@@ -428,6 +435,11 @@ curl http://localhost:3001/v1/embeddings \
 | `llama-nemotron-embed-1b-v2` | 2048 | NVIDIA |
 | `llama-nemotron-embed-vl-1b-v2` | 2048 | NVIDIA → OpenRouter |
 | `embeddinggemma-300m` | 768 | Cloudflare |
+
+The synced catalog adds more models and providers to this list. Two of them reuse a key you may already have for chat:
+
+- **Mistral**: `mistral-embed` (1024) and `codestral-embed` (1536). `codestral-embed` also accepts `dimensions`, for example `"dimensions": 512`; `mistral-embed` has one size.
+- **OVH AI Endpoints**: `bge-m3` (1024), `Qwen3-Embedding-8B` (4096) and `bge-multilingual-gemma2` (3584), each in its native size only. Add an OVH key for regular use: without one, OVH answered one embedding call per model and calendar year for an IP address, then `429` (checked 28 December 2026).
 
 `input_type` is optional. Asymmetric models (NVIDIA NeMo Retriever, a custom endpoint registered with an input type) embed queries and documents in different spaces: send `"input_type": "passage"` when you index documents and `"query"` when you search. `search_query` maps to `query`; `document` and `search_document` map to `passage`. Other values are ignored, and symmetric models never receive the field. Without it, NVIDIA gets `query` and a custom endpoint gets its stored value.
 
@@ -570,7 +582,7 @@ proxy key may call this route; client-profile keys and URL tokens get `403`.
 
 ## Backups API
 
-`GET /api/backups` lists the database snapshots the gateway has taken (scheduled or manual via `POST /api/backups`). Each backup is a plain SQL dump; the stored provider keys in it stay encrypted under `ENCRYPTION_KEY`. Its header carries a **sha256 key fingerprint** — `restore` refuses a dump written under a different `ENCRYPTION_KEY` (reports `backup: <fingerprint>; server: <fingerprint>`). The on-disk layout is versioned with `DUMP_FORMAT = 1`; a dump of a different format, a different schema version or a different key is rejected with `409`.
+`GET /api/backups` lists the database snapshots the gateway has taken (scheduled or manual via `POST /api/backups`). Each backup is a plain SQL dump; the stored provider keys in it stay encrypted under `ENCRYPTION_KEY`. Its header carries a **sha256 key fingerprint** — `restore` refuses a dump written under a different `ENCRYPTION_KEY` (reports `backup: <fingerprint>; server: <fingerprint>`). The on-disk layout is versioned with `DUMP_FORMAT = 1`; a dump of a different format or a different key is rejected with `409`. A dump from an earlier release is brought up to date before it is restored: it is loaded into a temporary database next to the dumps, the migrations released since then run on it, and the result replaces the live rows. A dump from a newer release is rejected with `409`.
 
 ```json
 {
@@ -596,7 +608,7 @@ Endpoints (all behind `requireAuth`):
 | `GET` | `/api/backups` | Paginated listing (`?page=&pageSize=`, max 200) |
 | `POST` | `/api/backups` | Create now; optional `tables` whitelist (≤ 500 names) |
 | `GET` | `/api/backups/:id/download` | Download the SQL dump |
-| `POST` | `/api/backups/:id/restore` | Restore into the live DB (refuses mismatched key / format / schema) |
+| `POST` | `/api/backups/:id/restore` | Restore into the live DB (refuses a mismatched key or format, or a dump from a newer release) |
 | `DELETE` | `/api/backups/:id` | Delete one backup |
 | `GET` | `/api/backups/tables` | Tables a dump may contain |
 | `GET` / `PUT` | `/api/backups/schedule` | Read / write the backup schedule (HH:mm, interval days, path) |

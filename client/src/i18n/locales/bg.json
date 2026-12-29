@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Показвай само модели, които могат да работят сега",
     "readyOnlyModelsHelp": "Приложенията, които зареждат списъка с модели, например Open WebUI, виждат само модели, които могат да приемат заявка в момента. Моделът се появява отново веднага щом може. Приложението все още може да поиска пълния списък.",
+    "providerModels": "Показвай моделите на всеки доставчик отделно",
+    "providerModelsHelp": "Приложенията, които зареждат списъка с модели, например Open WebUI, виждат и имена като groq:llama-3.3-70b. Изберете такова име, за да използвате само този доставчик. Обичайните имена остават в списъка.",
     "keepPartialAnswers": "Запазване на частични отговори",
     "keepPartialAnswersHelp": "Ако доставчик спре по време на поточен чат отговор, той завършва с досегашния текст вместо с грешка. Само за /v1/chat/completions.",
     "updateNowSlow": "Отнема повече време от обичайното. Страницата ще се презареди, когато приключи."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Работещи ключове: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Свързано. Върнете се към агента си, за да продължите.",
     "denied": "Заявката е отказана. Нищо не беше споделено.",
     "expired": "Тази заявка е изтекла или вече е използвана. Помолете агента си да се свърже отново."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

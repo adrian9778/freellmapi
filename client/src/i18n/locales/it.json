@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Mostra solo i modelli che possono funzionare ora",
     "readyOnlyModelsHelp": "Le app che caricano l'elenco dei modelli, come Open WebUI, vedono solo i modelli che possono accettare una richiesta in questo momento. Un modello ricompare appena possibile. Un'app può comunque chiedere l'elenco completo.",
+    "providerModels": "Elenca separatamente i modelli di ogni provider",
+    "providerModelsHelp": "Le app che caricano l'elenco dei modelli, come Open WebUI, vedono anche nomi come groq:llama-3.3-70b. Scegline uno per usare solo quel provider. I nomi normali restano nell'elenco.",
     "keepPartialAnswers": "Mantieni le risposte parziali",
     "keepPartialAnswersHelp": "Se un provider si interrompe durante una risposta chat in streaming, questa termina con il testo ricevuto, senza errore. Solo per /v1/chat/completions.",
     "updateNowSlow": "Ci vuole più del solito. La pagina si ricarica al termine."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Chiavi funzionanti: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Collegato. Torna al tuo agente per continuare.",
     "denied": "Richiesta rifiutata. Non è stato condiviso nulla.",
     "expired": "Questa richiesta è scaduta o è già stata usata. Chiedi al tuo agente di collegarsi di nuovo."
+  },
+  "tiers": {
+    "title": "Livelli di priorità",
+    "description": "Ordine rigido facoltativo per gruppi di modelli in questa catena. Senza livelli, il routing funziona come oggi.",
+    "count": "{count} livelli",
+    "add": "Aggiungi livello",
+    "defaultName": "Livello {n}",
+    "namePlaceholder": "Nome del livello",
+    "nameRequired": "Ogni livello deve avere un nome.",
+    "untieredHint": "Dopo i livelli: altri {count} modelli, ordinati dalla strategia di routing.",
+    "delete": "Elimina livello",
+    "saveFailed": "Impossibile salvare i livelli.",
+    "loadFailed": "Impossibile caricare i livelli."
   }
 }

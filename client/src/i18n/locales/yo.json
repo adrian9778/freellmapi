@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Ṣe àfihàn àwọn àwòṣe tí ó lè ṣiṣẹ́ báyìí nìkan",
     "readyOnlyModelsHelp": "Àwọn áàpù tí ń ṣí àkójọ àwòṣe, bíi Open WebUI, yóò rí àwọn àwòṣe tí ó lè gba ìbéèrè báyìí nìkan. Àwòṣe kan yóò tún farahàn ní kété tí ó bá lè ṣe é. Áàpù ṣì lè béèrè fún àkójọ kíkún.",
+    "providerModels": "Ṣe àkójọ àwọn módẹ́lì olùpèsè kọ̀ọ̀kan lọ́tọ̀ọ̀tọ̀",
+    "providerModelsHelp": "Àwọn áàpù tó ń gbé àkójọ módẹ́lì wá, bíi Open WebUI, tún máa ń rí orúkọ bíi groq:llama-3.3-70b. Yan ọ̀kan láti lo olùpèsè yẹn nìkan. Àwọn orúkọ àtilẹ̀wá ṣì wà nínú àkójọ náà.",
     "keepPartialAnswers": "Pa àwọn ìdáhùn àbọ̀ mọ́",
     "keepPartialAnswersHelp": "Tí olùpèsè bá kùnà nígbà tí ìdáhùn ìjíròrò ń ṣàn wọlé, ìdáhùn náà yóò parí pẹ̀lú ọ̀rọ̀ tó ti dé dípò àṣìṣe. Fún /v1/chat/completions nìkan.",
     "updateNowSlow": "Ó ń gba àkókò ju bí ó ti máa ń ṣe lọ. Ojú-ìwé yóò tún gbé nígbà tí ó bá parí."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Àwọn kọ́kọ́rọ́ tó ń ṣiṣẹ́: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Ó ti sopọ̀. Padà sí ọ̀dọ̀ aṣojú rẹ láti tẹ̀síwájú.",
     "denied": "A kọ ìbéèrè náà. A kò pín ohunkóhun.",
     "expired": "Ìbéèrè yìí ti parí tàbí a ti lò ó tẹ́lẹ̀. Sọ fún aṣojú rẹ pé kó tún sopọ̀."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

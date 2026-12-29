@@ -60,6 +60,9 @@ export interface FallbackEntry {
   groupKey?: string
   canonicalId?: string
   groupLabel?: string
+  // When a provider transparently redirects this model ID (e.g. Google Gemini
+  // deprecation aliases, #2622), expose the effective target for pickers.
+  effectiveModelId?: string
 }
 
 export type RoutingStrategy = 'priority' | 'balanced' | 'smartest' | 'fastest' | 'reliable' | 'custom' | 'decision'
@@ -463,10 +466,16 @@ export const platformColors: Record<string, string> = {
   apiverve:    '#5657ce',
   sttai:       '#2563eb',
   meldport:    '#256381',
+  numes:       '#1c78bb',
+  pinecone:    '#2a5bd7',
+  mixlayer:    '#8a4fc9',
+  gonkabroker: '#2f7d5b',
+  nagaai:      '#b4552d',
   rime:        '#e96847',
   typecast:    '#6b46c1',
   cartesia:    '#1c6b4a',
   silvr:       '#64748b',
+  toshiv:      '#ea580c',
   replicavox:  '#0d9488',
   freetts:     '#6366f1',
   voidai: '#5e58bd',
@@ -520,6 +529,7 @@ export const platformColors: Record<string, string> = {
   llmkiwi:     '#7cb518',
   tokenreply:  '#5b5bd6',
   modelscope:  '#624aff',
+  modelscopeintl: '#8b5cf6',
   aihorde:     '#dc2626',
   qianfan:     '#2932e1',
   volcengine:  '#00b8d9',
@@ -536,9 +546,9 @@ export const platformColors: Record<string, string> = {
   brave:       '#fb542b',
   outcrawl:    '#0d9488',
   tinyfish:    '#f97316',
+  serpapi:     '#4f63d2',
   beatapi:     '#8b5cf6',
   apinex:      '#06b6d4',
-  onomeo:      '#f97316',
   iteracompute:'#f59e0b',
 }
 

@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "მხოლოდ ახლა ხელმისაწვდომი მოდელების ჩვენება",
     "readyOnlyModelsHelp": "აპები, რომლებიც მოდელების სიას ტვირთავენ, მაგალითად Open WebUI, დაინახავენ მხოლოდ იმ მოდელებს, რომლებსაც ახლა შეუძლიათ მოთხოვნის მიღება. მოდელი ხელახლა გამოჩნდება, როგორც კი შეძლებს. აპს მაინც შეუძლია სრული სიის მოთხოვნა.",
+    "providerModels": "თითოეული პროვაიდერის მოდელების ცალკე ჩვენება",
+    "providerModelsHelp": "აპები, რომლებიც მოდელების სიას ტვირთავენ, მაგალითად Open WebUI, ხედავენ ისეთ სახელებსაც, როგორიცაა groq:llama-3.3-70b. აირჩიეთ ასეთი სახელი, რომ მხოლოდ ეს პროვაიდერი გამოიყენოთ. ჩვეულებრივი სახელები სიაში რჩება.",
     "keepPartialAnswers": "ნაწილობრივი პასუხების შენახვა",
     "keepPartialAnswersHelp": "თუ მომწოდებელი ჩატის ნაკადური პასუხის დროს შეფერხდება, პასუხი დასრულდება უკვე მიღებული ტექსტით და არა შეცდომით. მხოლოდ /v1/chat/completions-ისთვის.",
     "updateNowSlow": "ჩვეულებრივზე მეტ ხანს გრძელდება. დასრულებისას გვერდი თავიდან ჩაიტვირთება."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "მოქმედი გასაღებები: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "დაკავშირებულია. გასაგრძელებლად დაბრუნდით თქვენს აგენტთან.",
     "denied": "მოთხოვნა უარყოფილია. არაფერი გაზიარებულა.",
     "expired": "ამ მოთხოვნას ვადა გაუვიდა ან უკვე გამოყენებულია. სთხოვეთ აგენტს ხელახლა დაკავშირება."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

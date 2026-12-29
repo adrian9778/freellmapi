@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "දැන් ක්‍රියා කළ හැකි මාදිලි පමණක් පෙන්වන්න",
     "readyOnlyModelsHelp": "Open WebUI වැනි මාදිලි ලැයිස්තුව පූරණය කරන යෙදුම්වලට දැන් ඉල්ලීමක් ගත හැකි මාදිලි පමණක් පෙනේ. මාදිලියක් හැකි වූ වහාම නැවත පෙනේ. යෙදුමකට තවමත් සම්පූර්ණ ලැයිස්තුව ඉල්ලිය හැක.",
+    "providerModels": "එක් එක් සපයන්නාගේ මාදිලි වෙන වෙනම පෙන්වන්න",
+    "providerModelsHelp": "Open WebUI වැනි මාදිලි ලැයිස්තුව පූරණය කරන යෙදුම් groq:llama-3.3-70b වැනි නම් ද දකියි. එම සපයන්නා පමණක් භාවිත කිරීමට එවැනි නමක් තෝරන්න. සාමාන්‍ය නම් ලැයිස්තුවේ පවතියි.",
     "keepPartialAnswers": "අර්ධ පිළිතුරු තබා ගන්න",
     "keepPartialAnswersHelp": "ප්‍රවාහ වන චැට් පිළිතුරක් අතරතුර සපයන්නා අසාර්ථක වුවහොත්, පිළිතුර දෝෂයක් වෙනුවට මේ දක්වා ලැබුණු පෙළෙන් අවසන් වේ. /v1/chat/completions සඳහා පමණි.",
     "updateNowSlow": "සුපුරුදු කාලයට වඩා වැඩි කාලයක් ගතවේ. අවසන් වූ විට පිටුව නැවත පූරණය වේ."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "ක්‍රියාත්මක යතුරු: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "සම්බන්ධ විය. ඉදිරියට යාමට ඔබේ නියෝජිතයා වෙත ආපසු යන්න.",
     "denied": "ඉල්ලීම ප්‍රතික්ෂේප කළා. කිසිවක් බෙදා නොගත්තා.",
     "expired": "මෙම ඉල්ලීම කල් ඉකුත් වී හෝ දැනටමත් භාවිත කර ඇත. නැවත සම්බන්ධ වන ලෙස ඔබේ නියෝජිතයාට කියන්න."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "አሁን መስራት የሚችሉ ሞዴሎችን ብቻ ዘርዝር",
     "readyOnlyModelsHelp": "የሞዴል ዝርዝሩን የሚጭኑ መተግበሪያዎች፣ ለምሳሌ Open WebUI፣ አሁን ጥያቄ መቀበል የሚችሉ ሞዴሎችን ብቻ ያያሉ። ሞዴሉ እንደቻለ ወዲያው ተመልሶ ይታያል። መተግበሪያ አሁንም ሙሉውን ዝርዝር መጠየቅ ይችላል።",
+    "providerModels": "የእያንዳንዱን አቅራቢ ሞዴሎች ለየብቻ ዘርዝር",
+    "providerModelsHelp": "የሞዴል ዝርዝሩን የሚጭኑ መተግበሪያዎች፣ ለምሳሌ Open WebUI፣ እንደ groq:llama-3.3-70b ያሉ ስሞችንም ያያሉ። ያንን አቅራቢ ብቻ ለመጠቀም እንዲህ ያለ ስም ይምረጡ። መደበኛ ስሞቹ በዝርዝሩ ውስጥ ይቆያሉ።",
     "keepPartialAnswers": "ከፊል መልሶችን አቆይ",
     "keepPartialAnswersHelp": "አቅራቢ በሚተላለፍ የውይይት መልስ መካከል ካልተሳካ፣ መልሱ በስህተት ፋንታ እስካሁን በደረሰው ጽሑፍ ያበቃል። ለ/v1/chat/completions ብቻ።",
     "updateNowSlow": "ከወትሮው በላይ እየቆየ ነው። ሲጨርስ ገጹ እንደገና ይጫናል።"
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "የሚሰሩ ቁልፎች፦ {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "ተገናኝቷል። ለመቀጠል ወደ ወኪልዎ ይመለሱ።",
     "denied": "ጥያቄው ተከልክሏል። ምንም አልተጋራም።",
     "expired": "ይህ ጥያቄ ጊዜው አልፎበታል ወይም አስቀድሞ ጥቅም ላይ ውሏል። ወኪልዎን እንደገና እንዲያገናኝ ይጠይቁ።"
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Εμφάνιση μόνο μοντέλων που μπορούν να λειτουργήσουν τώρα",
     "readyOnlyModelsHelp": "Οι εφαρμογές που φορτώνουν τη λίστα μοντέλων, όπως το Open WebUI, βλέπουν μόνο μοντέλα που μπορούν να δεχτούν αίτημα αυτή τη στιγμή. Ένα μοντέλο εμφανίζεται ξανά μόλις μπορεί. Μια εφαρμογή μπορεί ακόμη να ζητήσει την πλήρη λίστα.",
+    "providerModels": "Ξεχωριστή εμφάνιση των μοντέλων κάθε παρόχου",
+    "providerModelsHelp": "Οι εφαρμογές που φορτώνουν τη λίστα μοντέλων, όπως το Open WebUI, βλέπουν και ονόματα όπως groq:llama-3.3-70b. Επιλέξτε ένα για να χρησιμοποιείτε μόνο αυτόν τον πάροχο. Τα κανονικά ονόματα παραμένουν στη λίστα.",
     "keepPartialAnswers": "Διατήρηση μερικών απαντήσεων",
     "keepPartialAnswersHelp": "Αν ένας πάροχος αποτύχει κατά τη ροή μιας απάντησης συνομιλίας, αυτή τελειώνει με το κείμενο μέχρι εκείνη τη στιγμή αντί για σφάλμα. Μόνο για /v1/chat/completions.",
     "updateNowSlow": "Διαρκεί περισσότερο από το συνηθισμένο. Η σελίδα θα φορτώσει ξανά μόλις ολοκληρωθεί."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Κλειδιά σε λειτουργία: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Συνδέθηκε. Επιστρέψτε στον πράκτορά σας για να συνεχίσετε.",
     "denied": "Το αίτημα απορρίφθηκε. Δεν κοινοποιήθηκε τίποτα.",
     "expired": "Αυτό το αίτημα έληξε ή έχει ήδη χρησιμοποιηθεί. Ζητήστε από τον πράκτορά σας να συνδεθεί ξανά."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

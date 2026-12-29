@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Zobrazovat jen modely, které teď mohou běžet",
     "readyOnlyModelsHelp": "Aplikace, které načítají seznam modelů, například Open WebUI, uvidí jen modely, které právě teď mohou přijmout požadavek. Model se znovu zobrazí, jakmile to bude možné. Aplikace si stále může vyžádat celý seznam.",
+    "providerModels": "Zobrazovat modely každého poskytovatele zvlášť",
+    "providerModelsHelp": "Aplikace, které načítají seznam modelů, například Open WebUI, uvidí i názvy jako groq:llama-3.3-70b. Vyberte takový název, chcete-li používat jen tohoto poskytovatele. Běžné názvy v seznamu zůstanou.",
     "keepPartialAnswers": "Ponechat částečné odpovědi",
     "keepPartialAnswersHelp": "Když poskytovatel selže během streamované odpovědi chatu, skončí dosavadním textem místo chyby. Jen pro /v1/chat/completions.",
     "updateNowSlow": "Trvá to déle než obvykle. Stránka se po dokončení znovu načte."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Funkční klíče: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Připojeno. Pokračujte zpět ve svém agentovi.",
     "denied": "Žádost byla zamítnuta. Nic nebylo sdíleno.",
     "expired": "Tato žádost vypršela nebo už byla použita. Požádejte agenta, aby se připojil znovu."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

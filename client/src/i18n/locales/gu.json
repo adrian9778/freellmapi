@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "હમણાં ચાલી શકે તેવા મોડેલ જ બતાવો",
     "readyOnlyModelsHelp": "મોડેલની યાદી લોડ કરતી એપ્સ, જેમ કે Open WebUI, ફક્ત એવા મોડેલ જુએ છે જે અત્યારે વિનંતી લઈ શકે છે. મોડેલ તૈયાર થતાં જ ફરી દેખાય છે. એપ હજુ પણ સંપૂર્ણ યાદી માંગી શકે છે.",
+    "providerModels": "દરેક પ્રદાતાના મોડેલ અલગથી બતાવો",
+    "providerModelsHelp": "મોડેલ સૂચિ લોડ કરતી એપ્સ, જેમ કે Open WebUI, groq:llama-3.3-70b જેવા નામ પણ જુએ છે. ફક્ત તે પ્રદાતાનો ઉપયોગ કરવા આવું નામ પસંદ કરો. સામાન્ય નામ સૂચિમાં રહે છે.",
     "keepPartialAnswers": "અધૂરા જવાબ રાખો",
     "keepPartialAnswersHelp": "સ્ટ્રીમ થતા ચેટ જવાબ દરમિયાન પ્રદાતા નિષ્ફળ જાય, તો જવાબ ભૂલને બદલે અત્યાર સુધીના લખાણ સાથે પૂરો થાય છે. ફક્ત /v1/chat/completions માટે.",
     "updateNowSlow": "સામાન્ય કરતાં વધુ સમય લાગી રહ્યો છે. પૂરું થતાં પેજ ફરી લોડ થશે."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "ચાલુ કી: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "કનેક્ટ થયું. આગળ વધવા તમારા એજન્ટ પર પાછા જાઓ.",
     "denied": "વિનંતી નકારી. કંઈ શેર થયું નથી.",
     "expired": "આ વિનંતીની મુદત પૂરી થઈ છે અથવા તે પહેલેથી વપરાઈ ગઈ છે. તમારા એજન્ટને ફરી કનેક્ટ થવા કહો."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

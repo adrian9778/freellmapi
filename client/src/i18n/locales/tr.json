@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Her zaman",
     "readyOnlyModels": "Yalnızca şu an çalışabilen modelleri listele",
     "readyOnlyModelsHelp": "Model listesini yükleyen uygulamalar, örneğin Open WebUI, yalnızca şu anda istek alabilen modelleri görür. Bir model, mümkün olur olmaz yeniden görünür. Uygulama yine de tam listeyi isteyebilir.",
+    "providerModels": "Her sağlayıcının modellerini ayrı listele",
+    "providerModelsHelp": "Open WebUI gibi model listesini yükleyen uygulamalar groq:llama-3.3-70b gibi adları da görür. Yalnızca o sağlayıcıyı kullanmak için birini seçin. Normal adlar listede kalır.",
     "keepPartialAnswers": "Yarım yanıtları koru",
     "keepPartialAnswersHelp": "Bir sağlayıcı akışlı bir sohbet yanıtı sırasında başarısız olursa, yanıt hata yerine o ana kadarki metinle biter. Yalnızca /v1/chat/completions için.",
     "updateNowSlow": "Her zamankinden uzun sürüyor. Bitince sayfa yeniden yüklenir."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "Arama başına {count} kredi",
     "default": "Varsayılan",
     "makeDefault": "Varsayılan yap",
+    "healthyKeys": "Sağlıklı anahtarlar: {healthy}/{total}",
     "premiumBadge": "Premium · ücretsiz: {date}",
     "thisMonth": "Bu ay {count}",
     "featureNews": "haberler",
@@ -1552,5 +1555,18 @@
     "approved": "Bağlandı. Devam etmek için ajanınıza dönün.",
     "denied": "İstek reddedildi. Hiçbir şey paylaşılmadı.",
     "expired": "Bu isteğin süresi doldu veya istek zaten kullanıldı. Ajanınızdan yeniden bağlanmasını isteyin."
+  },
+  "tiers": {
+    "title": "Öncelik katmanları",
+    "description": "Bu zincirdeki model grupları için isteğe bağlı kesin sıra. Katman yoksa yönlendirme bugünkü gibi çalışır.",
+    "count": "{count} katman",
+    "add": "Katman ekle",
+    "defaultName": "Katman {n}",
+    "namePlaceholder": "Katman adı",
+    "nameRequired": "Her katmanın bir adı olmalıdır.",
+    "untieredHint": "Katmanlardan sonra: yönlendirme stratejisine göre sıralanan {count} model daha.",
+    "delete": "Katmanı sil",
+    "saveFailed": "Katmanlar kaydedilemedi.",
+    "loadFailed": "Katmanlar yüklenemedi."
   }
 }

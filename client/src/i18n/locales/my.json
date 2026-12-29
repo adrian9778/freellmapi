@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "ယခု အလုပ်လုပ်နိုင်သော မော်ဒယ်များကိုသာ ပြပါ",
     "readyOnlyModelsHelp": "Open WebUI ကဲ့သို့ မော်ဒယ်စာရင်းကို ဖွင့်သော အက်ပ်များသည် ယခုချက်ချင်း တောင်းဆိုမှုကို လက်ခံနိုင်သော မော်ဒယ်များကိုသာ မြင်ရမည်။ မော်ဒယ်တစ်ခု အသင့်ဖြစ်သည်နှင့် ပြန်ပေါ်လာမည်။ အက်ပ်သည် စာရင်းအပြည့်အစုံကို ဆက်လက် တောင်းနိုင်သည်။",
+    "providerModels": "ဝန်ဆောင်မှုပေးသူတစ်ခုစီ၏ မော်ဒယ်များကို သီးခြားပြပါ",
+    "providerModelsHelp": "Open WebUI ကဲ့သို့ မော်ဒယ်စာရင်းကို ဖွင့်သော အက်ပ်များသည် groq:llama-3.3-70b ကဲ့သို့ အမည်များကိုလည်း မြင်ရသည်။ ထိုဝန်ဆောင်မှုပေးသူကိုသာ သုံးရန် ထိုအမည်ကို ရွေးပါ။ ပုံမှန်အမည်များသည် စာရင်းတွင် ဆက်ရှိသည်။",
     "keepPartialAnswers": "မပြီးဆုံးသော အဖြေများကို ထားရှိရန်",
     "keepPartialAnswersHelp": "စီးဆင်းနေသော ချတ်အဖြေအတွင်း ပံ့ပိုးသူ ပျက်ကွက်ပါက အဖြေသည် အမှားအစား ယခုထိရရှိထားသော စာသားဖြင့် ပြီးဆုံးမည်။ /v1/chat/completions အတွက်သာ။",
     "updateNowSlow": "ပုံမှန်ထက် ကြာနေပါသည်။ ပြီးသည့်အခါ စာမျက်နှာ ပြန်ဖွင့်ပါမည်။"
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "အလုပ်လုပ်သော ကီးများ: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "ချိတ်ဆက်ပြီးပါပြီ။ ဆက်လုပ်ရန် သင့်အေးဂျင့်သို့ ပြန်သွားပါ။",
     "denied": "တောင်းဆိုမှုကို ငြင်းပယ်လိုက်သည်။ ဘာမျှ မမျှဝေခဲ့ပါ။",
     "expired": "ဤတောင်းဆိုမှုသည် သက်တမ်းကုန်သွားပြီ သို့မဟုတ် အသုံးပြုပြီးဖြစ်သည်။ သင့်အေးဂျင့်ကို ပြန်ချိတ်ဆက်ခိုင်းပါ။"
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }

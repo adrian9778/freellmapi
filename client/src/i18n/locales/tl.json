@@ -191,6 +191,8 @@
     "injectSystemDateAlways": "Always",
     "readyOnlyModels": "Ilista lang ang mga model na gagana ngayon",
     "readyOnlyModelsHelp": "Ang mga app na naglo-load ng listahan ng model, gaya ng Open WebUI, ay makakakita lang ng mga model na kayang tumanggap ng request ngayon. Lalabas muli ang isang model sa sandaling kaya na nito. Puwede pa ring hingin ng app ang buong listahan.",
+    "providerModels": "Ilista nang hiwalay ang mga modelo ng bawat provider",
+    "providerModelsHelp": "Nakikita rin ng mga app na naglo-load ng listahan ng modelo, tulad ng Open WebUI, ang mga pangalang gaya ng groq:llama-3.3-70b. Pumili ng isa para ang provider na iyon lang ang gamitin. Nananatili sa listahan ang mga karaniwang pangalan.",
     "keepPartialAnswers": "Itago ang bahagyang sagot",
     "keepPartialAnswersHelp": "Kapag pumalya ang provider habang nagsi-stream ang sagot sa chat, magtatapos ito sa tekstong natanggap na, hindi sa error. Para lang sa /v1/chat/completions.",
     "updateNowSlow": "Mas matagal kaysa karaniwan. Magre-reload ang pahina kapag tapos na."
@@ -1472,6 +1474,7 @@
     "creditsPerSearchOther": "{count} credits / search",
     "default": "Default",
     "makeDefault": "Make default",
+    "healthyKeys": "Gumaganang key: {healthy}/{total}",
     "premiumBadge": "Premium · free from {date}",
     "thisMonth": "{count} this month",
     "featureNews": "news",
@@ -1552,5 +1555,18 @@
     "approved": "Nakakonekta na. Bumalik sa iyong agent para magpatuloy.",
     "denied": "Tinanggihan ang kahilingan. Walang ibinahagi.",
     "expired": "Nag-expire na o nagamit na ang kahilingang ito. Hilingin sa iyong agent na kumonekta muli."
+  },
+  "tiers": {
+    "title": "Priority tiers",
+    "description": "Optional strict order for groups of models in this chain. With no tiers, routing behaves as today.",
+    "count": "{count} tiers",
+    "add": "Add tier",
+    "defaultName": "Tier {n}",
+    "namePlaceholder": "Tier name",
+    "nameRequired": "Every tier needs a name.",
+    "untieredHint": "After the tiers: {count} other models, ranked by the routing strategy.",
+    "delete": "Delete tier",
+    "saveFailed": "Could not save the tiers.",
+    "loadFailed": "Could not load the tiers."
   }
 }
